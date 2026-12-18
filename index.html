@@ -812,6 +812,7 @@ const cvars = key => { const c = COLORS[key]||COLORS.rose;
   return `--ac:var(${c.v});--acs:var(${c.s});--aci:var(${c.i})`; };
 
 /* ---------- состояние ---------- */
+const CLOUD_DEFAULTS = {url:'https://rinwlgqnqmolvlopzpxh.supabase.co', key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJpbndsZ3FucW1vbHZsb3B6cHhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1ODkyMjUsImV4cCI6MjExMzE2NTIyNX0.ZE1VHOy8CTAIVJHakIW-JOPXDLlO_AFi2yWTfhUjwwY'};
 let state = null;
 let identity = LS.get(K.id, null);
 let deviceId = LS.get(K.device, null);
@@ -828,7 +829,7 @@ const ui = {
   connecting:false, onlineFriends:{}, pasteText:null, quotaWarned:false, replyTo:null,
   reader:false, statusFilter:prefs.statusFilter||'all'
 };
-let cloud = { client:null, channel:null, subscribed:false, creds:LS.get(K.cloud, null) };
+let cloud = { client:null, channel:null, subscribed:false, creds:LS.get(K.cloud, CLOUD_DEFAULTS) };
 
 function persist(){
   const ok = LS.set(K.data, {v:1, profiles:state.profiles, settings:state.settings, topics:state.topics, messages:state.messages});
