@@ -2007,14 +2007,14 @@ drop policy if exists "duo profiles" on public.profiles;
 drop policy if exists "duo topics" on public.topics;
 drop policy if exists "duo messages" on public.messages;
 create policy "duo profiles" on public.profiles for all to authenticated
-  using (auth.jwt() ->> 'email' in ('pervaya@mail.ru','vtoraya@mail.ru'))
-  with check (auth.jwt() ->> 'email' in ('pervaya@mail.ru','vtoraya@mail.ru'));
+  using (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'))
+  with check (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
 create policy "duo topics" on public.topics for all to authenticated
-  using (auth.jwt() ->> 'email' in ('pervaya@mail.ru','vtoraya@mail.ru'))
-  with check (auth.jwt() ->> 'email' in ('pervaya@mail.ru','vtoraya@mail.ru'));
+  using (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'))
+  with check (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
 create policy "duo messages" on public.messages for all to authenticated
-  using (auth.jwt() ->> 'email' in ('pervaya@mail.ru','vtoraya@mail.ru'))
-  with check (auth.jwt() ->> 'email' in ('pervaya@mail.ru','vtoraya@mail.ru'));
+  using (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'))
+  with check (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
 alter table public.messages add column if not exists reply_to uuid;
 alter table public.topics add column if not exists status text default 'active';
 alter table public.topics add column if not exists closed_at bigint;
