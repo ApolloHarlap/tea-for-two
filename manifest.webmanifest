@@ -1,0 +1,16 @@
+{
+  "name": "Чай на двоих — архив на двоих",
+  "short_name": "Чай на двоих",
+  "description": "Приватный архив переписок и сцен: фотографии сверху, истории под ними.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "ru",
+  "background_color": "#F4E9DC",
+  "theme_color": "#F4E9DC",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
