@@ -1,5 +1,8 @@
-const CACHE = 'tea4two-v1';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'tea4two-v2';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
+  './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css',
+  './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/04-cloud.js', './js/05-ai.js',
+  './js/06-reader.js', './js/07-guard.js', './js/08-events.js', './js/09-extras.js', './js/10-boot.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()));
@@ -41,4 +44,18 @@ self.addEventListener('fetch', e => {
     caches.open(CACHE).then(c => c.put(req, cp));
     return r;
   })));
+});
+self.addEventListener('push',e=>{
+  let d={};
+  try{ d=e.data?e.data.json():{}; }catch(_){ d={body:e.data?e.data.text():''}; }
+  e.waitUntil(self.registration.showNotification(d.title||'Чай на двоих',{
+    body:d.body||'', icon:'icon.svg', badge:'icon.svg', tag:d.tag||'tea4two', data:{url:d.url||'/'}
+  }));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>{
+    for(const c of list){ if('focus' in c) return c.focus(); }
+    return clients.openWindow((e.notification.data&&e.notification.data.url)||'/');
+  }));
 });
