@@ -1,0 +1,238 @@
+'use strict';
+/* ---------- глобальные события ---------- */
+document.addEventListener('click', e=>{
+  const el = e.target.closest('[data-action]');
+  if(!el) return;
+  const a = el.dataset.action, id = el.dataset.id;
+  if(a!=='topic-sheet') closeTopicSheet();
+  switch(a){
+    case 'topic-sheet': openTopicSheet(); break;
+    case 'expand-composer': openComposeFull(); break;
+    case 'home': if(ui.view!=='gallery') goGallery(); break;
+    case 'open-topic': openTopic(id); break;
+    case 'new-topic': topicModal(null); play('ui'); break;
+    case 'card-menu': e.stopPropagation(); { const t = topicById(id); if(t) topicMenuItems(t, el); } break;
+    case 'thread-menu': { const t = topicById(ui.topicId); if(t) topicMenuItems(t, el); } break;
+    case 'edit-topic': topicModal(topicById(id || ui.topicId)); break;
+    case 'delete-topic': deleteTopic(id || ui.topicId); break;
+    case 'export-txt': exportTopicTxt(ui.topicId); break;
+    case 'export-json-topic': exportTopicJson(ui.topicId); break;
+    case 'back': goGallery(); break;
+    case 'reset-search': ui.q=''; { const i=$('#topic-search'); if(i) i.value=''; } renderGrid(); break;
+    case 'empty-reseed': { const s = seedState();
+      const tIds = new Set(state.topics.map(t=>t.id));
+      s.topics.forEach(t=>{ if(!tIds.has(t.id)) state.topics.push(t); });
+      const mIds = new Set(state.messages.map(m=>m.id));
+      s.messages.forEach(m=>{ if(!mIds.has(m.id)) state.messages.push(m); });
+      persist(); dbUpsertTopics(state.topics); dbInsertMsgs(state.messages);
+      renderGallery(); toast('Демо-архив вернулся',{icon:'spark'}); play('success'); } break;
+    case 'toggle-select': ui.selectMode = !ui.selectMode; ui.selected.clear();
+      { const b = document.querySelector('[data-action="toggle-select"].icon-btn'); if(b) b.classList.toggle('on', ui.selectMode); }
+      renderList(); renderComposer(); play('ui'); break;
+    case 'msg-check': { if(ui.selected.has(id)) ui.selected.delete(id); else ui.selected.add(id);
+      renderList(); renderComposer(); play('ui'); } break;
+    case 'sel-copy': { const ids=[...ui.selected]; const txt = topicMsgs(ui.topicId).filter(m=>ids.includes(m.id)).map(msgToText).join('\n\n');
+      if(txt) copyText(txt, `Скопировано сообщений: ${ids.length}`); } break;
+    case 'sel-export': exportTopicTxt(ui.topicId, [...ui.selected]); break;
+    case 'sel-delete': deleteMessages([...ui.selected]); break;
+    case 'filter-author': ui.author = el.dataset.author;
+      prefs.authorByTopic[ui.topicId] = ui.author; LS.set(K.prefs, prefs);
+      renderList(); play('ui'); break;
+    case 'msg-reply': setReply(id); break;
+    case 'reply-cancel': cancelReply(); break;
+    case 'jump-msg': e.stopPropagation(); jumpToMsg(id); break;
+    case 'msg-edit': { const m=msgById(id); if(m&&isPhone()) openEditFull(m); else startEdit(id); } break;
+    case 'edit-save': saveEdit(id); break;
+    case 'edit-cancel': ui.editingId=null; ui.editDraft=''; renderList(); break;
+    case 'msg-copy': { const m = msgById(id); if(m) copyText(m.body||''); } break;
+    case 'msg-delete': deleteMessages([id]); break;
+    case 'msg-react': toggleReact(id); break;
+    case 'msg-expand': { if(ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); renderList(); play('ui'); } break;
+    case 'lightbox': e.stopPropagation(); openLightbox(el.dataset.src, el.dataset.cap); break;
+    case 'send': sendMessage(); break;
+    case 'attach-menu': openMenu(el, [
+      {icon:'upload', label:'Загрузить с устройства', fn:()=>pickFile('image/*', attachFile)},
+      {icon:'link', label:'Вставить ссылку', fn:()=>{
+        const root = $('#modal-root');
+        root.innerHTML = `<div class="scrim" data-scrim><div class="dialog"><div class="dlg-head"><h3>Картинка по ссылке</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+          <div class="dlg-body"><input class="input" id="att-url" placeholder="https://… .jpg / .png"><div class="d-note">Прямая ссылка на файл изображения.</div></div>
+          <div class="dlg-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="att-ok">${icon('check',15)} Прикрепить</button></div></div></div>`;
+        root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', closeModal));
+        root.querySelector('[data-scrim]').addEventListener('click', ev=>{ if(ev.target.hasAttribute('data-scrim')) closeModal(); });
+        $('#att-ok').addEventListener('click', ()=>{ const v = $('#att-url').value.trim();
+          if(!/^https?:\/\//.test(v)){ $('#att-url').classList.add('err'); play('error'); return; }
+          ui.attach = v; closeModal(); renderAttach(); play('pop'); });
+        setTimeout(()=>$('#att-url').focus(),60);
+      }}
+    ]); break;
+    case 'attach-remove': ui.attach = null; renderAttach(); break;
+    case 'open-import': importModal(); break;
+    case 'paste-split': { const txt = ui.pasteText; ui.pasteText = null; renderPasteHint();
+      const ta = $('#composer-ta'); if(ta){ ta.value=''; composerInput(); }
+      importModal(txt||''); } break;
+    case 'paste-dismiss': ui.pasteText = null; renderPasteHint(); break;
+    case 'composer-focus': { const ta = $('#composer-ta'); if(ta){ ta.focus(); ta.scrollIntoView({block:'center', behavior:'smooth'}); } } break;
+    case 'identity': identityModal(false); break;
+    case 'theme': setTheme(state.settings.theme==='night'?'latte':'night'); break;
+    case 'sound': toggleSound(); break;
+    case 'prompter': togglePrompter(); break;
+    case 'close-topic': closeTopic(id||ui.topicId); break;
+    case 'reopen-topic': reopenTopic(id||ui.topicId); break;
+    case 'toggle-reader': toggleReader(); break;
+    case 'reader-size': readerSize(+el.dataset.d); break;
+    case 'toc-toggle': { const t=$('#toc'); if(t)t.classList.toggle('open'); } break;
+    case 'toc-jump': { if(!id){ window.scrollTo({top:0,behavior:'smooth'}); break; } const h=document.getElementById('ch-'+id); if(h)h.scrollIntoView({block:'start',behavior:'smooth'}); } break;
+    case 'chap-add': chapterModal(id,null); break;
+    case 'chap-edit': { const t=topicById(ui.topicId); const ch=(t.chapters||[]).find(c=>c.id===id); if(ch)chapterModal(ch.msgId,ch); } break;
+    case 'chap-del': deleteChapter(id); break;
+    case 'chap-ai': chapAI(); break;
+    case 'status-filter': ui.statusFilter=el.dataset.f; prefs.statusFilter=ui.statusFilter; LS.set(K.prefs,prefs); renderGrid(); renderStatusChips(); play('ui'); break;
+    case 'stage-toggle': {
+      const t=topicById(ui.topicId); if(!t) break;
+      t.stage = t.stage==='fic' ? 'idea' : 'fic';
+      persist(); dbUpdateTopic(t); renderThread();
+      toast(t.stage==='fic'?'Этап: пишем текст':'Этап: обсуждаем идею',{icon:'book'});
+      play('ui');
+    } break;
+    case 'canon-v-keep': { const t=topicById(ui.topicId); const c=canonOf(t); const v=c.violations.find(x=>x.id===id); if(v) v.state='keep'; persist(); dbUpdateTopic(t); openCanon('violations'); } break;
+    case 'canon-v-dismiss': { const t=topicById(ui.topicId); const c=canonOf(t); const v=c.violations.find(x=>x.id===id); if(v) v.state='dismiss'; persist(); dbUpdateTopic(t); openCanon('violations'); } break;
+    case 'open-canon': openCanon(); break;
+    case 'canon-rule-edit': openCanon('rules', id); break;
+    case 'canon-cast-edit': openCanon('cast', id); break;
+    case 'canon-rule-del': { const t=topicById(ui.topicId); const c=canonOf(t); c.rules=c.rules.filter(r=>r.id!==id); persist(); dbUpdateTopic(t); openCanon('rules'); toast('Правило удалено',{icon:'trash'}); } break;
+    case 'canon-cast-del': { const t=topicById(ui.topicId); const c=canonOf(t); c.cast=c.cast.filter(p=>p.id!==id); persist(); dbUpdateTopic(t); openCanon('cast'); toast('Персонаж убран из состава',{icon:'trash'}); } break;
+    case 'notes-open': openIdeaBoard(); break;
+    case 'board-to-thread': {
+      const t=topicById(ui.topicId); if(!t) break;
+      t.stage='fic'; persist(); dbUpdateTopic(t);
+      ui.view='thread'; renderThread(true);
+      toast('Перешли к переписке',{icon:'chat'});
+    } break;
+    case 'note-edit': {
+      const t=topicById(ui.topicId);
+      if(!t||!t.notes.find(n=>n.id===id)) break;
+      renderIdeaCreate(id);
+    } break;
+    case 'note-edit-cancel': renderIdeaCreate(); break;
+    case 'note-del': { const t=topicById(ui.topicId); t.notes=(t.notes||[]).filter(n=>n.id!==id); persist(); dbUpdateTopic(t); renderIdeaCards(); toast('Карточка удалена',{icon:'trash'}); } break;
+    case 'note-up': case 'note-down': { const t=topicById(ui.topicId); const arr=t.notes||[]; const i=arr.findIndex(n=>n.id===id), j=i+(a==='note-up'?-1:1); if(i<0||j<0||j>=arr.length) break; [arr[i],arr[j]]=[arr[j],arr[i]]; persist(); dbUpdateTopic(t); renderIdeaCards(); play('ui'); } break;
+    case 'settings': openDrawer(); break;
+  }
+});
+document.addEventListener('input', e=>{
+  const k = e.target.dataset.input;
+  if(!k) return;
+  if(k==='topic-search'){ ui.q = e.target.value; renderGrid(); }
+  else if(k==='msg-search'){ ui.mq = e.target.value; debouncedMsgSearch(); }
+  else if(k==='composer') composerInput();
+  else if(k==='edit-area'){ ui.editDraft = e.target.value;
+    const c = $('#edit-count'); if(c) c.textContent = fmt(e.target.value.length)+' знаков'; }
+});
+const debouncedMsgSearch = debounce(()=>renderList(), 140);
+document.addEventListener('change', e=>{
+  if(e.target.id==='sort-select'){ ui.sort = e.target.value; savePrefs(); renderGrid(); play('ui'); }
+});
+
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){
+      if(document.getElementById('lb')){
+      if(e.key==='ArrowLeft') lbNav(-1);
+      else if(e.key==='ArrowRight') lbNav(1);
+      else $('#lightbox-root').innerHTML='';
+      return;
+    }
+    if(document.getElementById('editfull')){ efClose(true); return; }
+    if($('#menu-root').children.length){ closeMenu(); return; }
+    if($('#lightbox-root').children.length){ $('#lightbox-root').innerHTML=''; return; }
+    if($('#modal-root').children.length){ const sc = $('#modal-root [data-close]'); if(sc) sc.click(); else closeModal(); return; }
+    if($('#drawer').classList.contains('show')){ closeDrawer(); return; }
+    if($('#prompter') && $('#prompter').classList.contains('show')){ closePrompter(); return; }
+    if(ui.editingId){ ui.editingId=null; renderList(); }
+    else if(ui.replyTo){ cancelReply(); }
+  }
+  const inComposer = e.target.id==='composer-ta';
+  const inEdit = e.target.id==='edit-area';
+  if((e.ctrlKey||e.metaKey) && !e.altKey && (inComposer||inEdit)){
+    const k = e.key.toLowerCase();
+    if(k==='b'){ e.preventDefault(); applyFmt('bold', e.target.id); return; }
+    if(k==='i'){ e.preventDefault(); applyFmt('italic', e.target.id); return; }
+    if(k==='u'){ e.preventDefault(); applyFmt('under', e.target.id); return; }
+    if(k==='x' && e.shiftKey){ e.preventDefault(); applyFmt('strike', e.target.id); return; }
+  }
+  if((e.ctrlKey||e.metaKey) && e.key==='Enter'){
+    if(inComposer){ e.preventDefault(); sendMessage(); }
+    else if(inEdit && ui.editingId){ e.preventDefault(); saveEdit(ui.editingId); }
+  }
+});
+/* битые картинки → рисованный фолбэк */
+document.addEventListener('error', e=>{
+  const t = e.target;
+  if(t.tagName==='IMG' && (t.classList.contains('cover-img')||t.classList.contains('msg-img'))){
+    const d = document.createElement('div'); d.className = 'art'; d.innerHTML = ART.tea;
+    d.title = 'Картинка по ссылке не загрузилась — показана рисованная обложка';
+    t.replaceWith(d);
+  }
+}, true);
+/* drag & drop порядок карточек */
+let dragId = null;
+document.addEventListener('dragstart', e=>{
+  const card = e.target.closest && e.target.closest('.card[draggable="true"]');
+  if(!card) return;
+  dragId = card.dataset.id;
+  e.dataTransfer.setData('text/plain', dragId);
+  e.dataTransfer.effectAllowed = 'move';
+  requestAnimationFrame(()=>card.classList.add('dragging'));
+});
+document.addEventListener('dragover', e=>{
+  const card = e.target.closest && e.target.closest('.card[draggable="true"]');
+  if(!card || !dragId || card.dataset.id===dragId) return;
+  e.preventDefault();
+  document.querySelectorAll('.drop-before,.drop-after').forEach(c=>c.classList.remove('drop-before','drop-after'));
+  const r = card.getBoundingClientRect();
+  card.classList.add(e.clientX < r.left + r.width/2 ? 'drop-before' : 'drop-after');
+});
+document.addEventListener('drop', e=>{
+  const card = e.target.closest && e.target.closest('.card[draggable="true"]');
+  if(!card || !dragId) return;
+  e.preventDefault();
+  const before = card.classList.contains('drop-before');
+  const arr = state.topics.slice().sort((a,b)=>(a.sort??0)-(b.sort??0));
+  const from = arr.findIndex(t=>t.id===dragId);
+  if(from<0) return;
+  const [moved] = arr.splice(from,1);
+  let to = arr.findIndex(t=>t.id===card.dataset.id);
+  if(!before) to++;
+  arr.splice(to,0,moved);
+  arr.forEach((t,k)=>t.sort=k);
+  state.topics = arr;
+  persist(); dbUpsertTopics(arr); renderGrid(); play('pop');
+});
+document.addEventListener('dragend', ()=>{
+  dragId = null;
+  document.querySelectorAll('.dragging,.drop-before,.drop-after').forEach(c=>c.classList.remove('dragging','drop-before','drop-after'));
+});
+$('#drawer-scrim').addEventListener('click', closeDrawer);
+/* две вкладки одного браузера тоже синхронны */
+window.addEventListener('storage', e=>{
+  if(e.key!==K.data || cloud.client || !e.newValue) return;
+  try{
+    const s = JSON.parse(e.newValue);
+    if(s && s.v===1){ state = s; renderHeader();
+      if(ui.view==='thread' && topicById(ui.topicId)) renderList(); else if(ui.view==='gallery') renderGrid(); }
+  }catch(err){}
+});
+document.addEventListener('pointerdown', audioUnlock, {once:false});
+/* ---------- системная «Назад» телефона → галерея, не закрытие ---------- */
+window.addEventListener('popstate',e=>{
+  const s=e.state;
+  if(s&&s.tea==='topic'&&topicById(s.id)){
+    if(ui.view!=='thread'||ui.topicId!==s.id) openTopic(s.id);
+  } else if(ui.view!=='gallery') goGallery();
+});
+/* ---------- защита от случайного закрытия при правке или вложении ---------- */
+window.addEventListener('beforeunload', e => {
+  if (ui.editingId || ui.attach) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});

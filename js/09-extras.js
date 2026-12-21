@@ -1,0 +1,1606 @@
+'use strict';
+/* ---------- новогодний снег (только декабрь–январь) ---------- */
+function isNYSeason(){ const m = new Date().getMonth(); return m===11 || m===0; }
+function initSnow(){
+  if(!isNYSeason()) return;
+  const box = document.createElement('div');
+  box.className = 'snowflakes'; box.setAttribute('aria-hidden','true');
+  document.body.appendChild(box);
+  const chars = ['❄','❅','❆','•'];
+  for(let i=0;i<25;i++){
+    const f = document.createElement('div');
+    f.className = 'snowflake';
+    f.textContent = chars[Math.floor(Math.random()*chars.length)];
+    f.style.left = Math.random()*100+'vw';
+    f.style.animationDuration = (Math.random()*6+6)+'s';
+    f.style.animationDelay = (Math.random()*6)+'s';
+    f.style.fontSize = (Math.random()*10+10)+'px';
+    f.style.opacity = Math.random()*0.4+0.2;
+    box.appendChild(f);
+  }
+}
+/* ---------- APP SHELL: установка, непрочитанное, поиск, виды, печать, уведомления, офлайн ---------- */
+Object.assign(IC,{
+  bell:'<path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10.3 21a2 2 0 003.4 0"/>',
+  bellOff:'<path d="M18 8a6 6 0 00-9.3-5"/><path d="M6 8c0 7-3 7-3 9h13"/><path d="M10.3 21a2 2 0 003.4 0"/><path d="M3 3l18 18"/>',
+  print:'<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 17h12v4H6z"/>',
+  bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',
+  install:'<path d="M12 3v12M7 10l5 5 5-5"/><rect x="4" y="17" width="16" height="4" rx="2"/>'
+});
+if(!prefs.lastRead) prefs.lastRead={};
+if(!prefs.views) prefs.views=[];
+if(prefs.notify==null) prefs.notify=false;
+
+function unreadCount(id){
+  const since = prefs.lastRead[id]||0;
+  return state.messages.filter(m=>m.topicId===id && m.author!==identity && m.ts>since).length;
+}
+function markTopicRead(id){
+  if(!id) return;
+  const mm=topicMsgs(id);
+  prefs.lastRead[id]= mm.length?mm[mm.length-1].ts:Date.now();
+  LS.set(K.prefs,prefs);
+}
+function totalUnread(){ return state.topics.reduce((s,t)=>s+unreadCount(t.id),0); }
+function decorateUnread(){
+  document.querySelectorAll('#topic-grid .card[data-id]').forEach(card=>{
+    const id=card.dataset.id, n=unreadCount(id), cover=card.querySelector('.cover');
+    if(!cover) return;
+    let b=cover.querySelector('.unread-badge');
+    if(n>0){
+      if(!b){ b=document.createElement('span'); b.className='unread-badge'; cover.appendChild(b); }
+      b.textContent = n>99?'99+':String(n);
+      b.title = 'Непрочитанных: '+n;
+      card.classList.add('has-unread');
+    } else if(b){ b.remove(); card.classList.remove('has-unread'); }
+  });
+}
+const _renderGridBase=renderGrid;
+renderGrid=function(){ _renderGridBase(); decorateUnread(); };
+const _openTopicBase=openTopic;
+openTopic=function(id){ readPosNow(); markTopicRead(id); _openTopicBase(id); };
+const _goGalleryBase=goGallery;
+goGallery=function(){ readPosNow(); if(ui.topicId) markTopicRead(ui.topicId); _goGalleryBase(); };
+
+function isStandalone(){ return matchMedia('(display-mode: standalone)').matches || navigator.standalone===true; }
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferredPrompt=e; renderHeader(); });
+window.addEventListener('appinstalled',()=>{ deferredPrompt=null; renderHeader(); toast('Приложение установлено',{icon:'check'}); });
+function installApp(){
+  if(deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; renderHeader(); }); return; }
+  toast('В меню браузера выбери «Установить приложение» или «На экран Домой»',{icon:'install',dur:7000});
+}
+function registerSW(){
+  if(!('serviceWorker' in navigator) || location.protocol==='file:') return;
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    reg.addEventListener('updatefound',()=>{
+      const nw=reg.installing; if(!nw) return;
+      nw.addEventListener('statechange',()=>{
+        if(nw.state==='installed' && navigator.serviceWorker.controller){
+          toast('Готово обновление приложения',{icon:'refresh',dur:8000,action:{label:'Обновить',fn:()=>{ nw.postMessage('SKIP_WAITING'); setTimeout(()=>location.reload(),400); }}});
+        }
+      });
+    });
+  }).catch(()=>{});
+}
+function injectHeaderTools(){
+  const h=$('#app-header'); if(!h) return;
+  const anchor=h.querySelector('.icon-btn[data-action="settings"]'); if(!anchor) return;
+  const mk=(act,ic,title,on)=>{ const b=document.createElement('button'); b.className='icon-btn'+(on?' on':''); b.dataset.action=act; b.title=title; b.innerHTML=icon(ic,19); return b; };
+  if(!h.querySelector('[data-action="global-search"]')) h.insertBefore(mk('global-search','search','Поиск по всему архиву — Ctrl+K'),anchor);
+  if(!h.querySelector('[data-action="notify-toggle"]')) h.insertBefore(mk('notify-toggle',prefs.notify?'bell':'bellOff','Уведомления о новых сообщениях',prefs.notify),anchor);
+  if(!isStandalone() && !h.querySelector('[data-action="install-app"]')) h.insertBefore(mk('install-app','install','Установить как приложение'),anchor);
+  const n=totalUnread(), logo=h.querySelector('.logo-btn');
+  let dot=h.querySelector('.unread-total');
+  if(n>0 && logo){ if(!dot){ dot=document.createElement('span'); dot.className='unread-total'; logo.appendChild(dot); } dot.textContent=n>99?'99+':String(n); }
+  else if(dot) dot.remove();
+}
+const _renderHeaderBase=renderHeader;
+renderHeader=function(){ _renderHeaderBase(); injectHeaderTools(); renderOfflineBadge(); };
+
+function snippetAround(body,q){
+  const t=String(body||'').replace(/\s+/g,' '), i=t.toLowerCase().indexOf(q);
+  if(i<0) return oneLine(t,140);
+  const a=Math.max(0,i-60), b=Math.min(t.length,i+q.length+90);
+  return (a>0?'…':'')+t.slice(a,b)+(b<t.length?'…':'');
+}
+function runGlobalSearch(q){
+  const box=$('#gs-out'); if(!box) return;
+  const s=String(q||'').trim().toLowerCase();
+  if(!s){ box.innerHTML='<div class="d-note">Введи слово — найду по всем темам и сообщениям. Ctrl+K открывает это окно отовсюду.</div>'; return; }
+  const hits=state.messages.filter(m=>(m.body||'').toLowerCase().includes(s)).sort((a,b)=>b.ts-a.ts);
+  const top=hits.slice(0,60);
+  if(!top.length){ box.innerHTML='<div class="d-note warn">Ничего не нашлось по «'+esc(q)+'».</div>'; return; }
+  box.innerHTML='<div class="import-meta">Найдено: '+fmt(hits.length)+' · показаны свежие '+top.length+'</div>'+
+    top.map(m=>{ const t=topicById(m.topicId), p=P(m.author);
+      return '<button class="gs-row" data-action="gs-open" data-id="'+m.topicId+'" data-mid="'+m.id+'">'+
+        '<span class="gs-top"><b>'+esc(t?t.title:'Без темы')+'</b><small>'+esc(p.emoji)+' '+esc(p.name)+' · '+stamp(m.ts)+'</small></span>'+
+        '<span class="gs-snip">'+esc(snippetAround(m.body,s))+'</span></button>'; }).join('');
+}
+function openGlobalSearch(){
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog wide" role="dialog" aria-modal="true">
+    <div class="dlg-head"><h3>${icon('search',18)} Поиск по всему архиву</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body thin-scroll">
+      <input class="input" id="gs-q" placeholder="Слово, реплика, имя персонажа…" autocomplete="off">
+      <div id="gs-out" style="margin-top:12px"></div>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-soft" data-close>Закрыть</button></div>
+  </div></div>`;
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  root.querySelector('[data-scrim]').addEventListener('click',ev=>{ if(ev.target.hasAttribute('data-scrim')) closeModal(); });
+  const inp=$('#gs-q');
+  inp.addEventListener('input',debounce(()=>runGlobalSearch(inp.value),160));
+  runGlobalSearch('');
+  setTimeout(()=>inp.focus(),60);
+}
+function saveView(){
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog"><div class="dlg-head"><h3>Сохранить вид</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body"><div class="field"><label>Название</label><input class="input" id="sv-name" maxlength="40" placeholder="Например: Архив по названию"></div>
+    <div class="d-note">Сохранятся текущий поиск, сортировка и фильтр статуса.</div></div>
+    <div class="dlg-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="sv-ok">${icon('check',15)} Сохранить</button></div></div></div>`;
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  root.querySelector('[data-scrim]').addEventListener('click',ev=>{ if(ev.target.hasAttribute('data-scrim')) closeModal(); });
+  $('#sv-ok').addEventListener('click',()=>{
+    const n=$('#sv-name').value.trim()||'Вид';
+    prefs.views.push({name:n,q:ui.q,sort:ui.sort,status:ui.statusFilter});
+    LS.set(K.prefs,prefs); closeModal(); renderGallery(); play('success'); toast('Вид сохранён',{icon:'bookmark'});
+  });
+  setTimeout(()=>$('#sv-name').focus(),60);
+}
+function applyView(i){
+  const v=prefs.views[i]; if(!v) return;
+  ui.q=v.q||''; ui.sort=v.sort||'manual'; ui.statusFilter=v.status||'all';
+  prefs.sort=ui.sort; prefs.statusFilter=ui.statusFilter; LS.set(K.prefs,prefs);
+  renderGallery(); play('ui');
+}
+function delView(i){ prefs.views.splice(i,1); LS.set(K.prefs,prefs); renderGallery(); play('trash'); }
+function decorateViews(){
+  const tb=document.querySelector('.toolbar'); if(!tb || document.getElementById('views-bar')) return;
+  const bar=document.createElement('div'); bar.id='views-bar'; bar.className='views-bar';
+  bar.innerHTML='<span class="vb-label">'+icon('bookmark',14)+' Виды</span>'+
+    prefs.views.map((v,i)=>'<button class="chip" data-action="view-apply" data-i="'+i+'">'+esc(v.name)+'<span class="n" data-action="view-del" data-i="'+i+'" title="Удалить вид">×</span></button>').join('')+
+    '<button class="btn btn-soft btn-sm" data-action="view-save">'+icon('plus',14)+' Сохранить текущий</button>';
+  tb.parentNode.insertBefore(bar,tb.nextSibling);
+}
+const _renderGalleryBase=renderGallery;
+renderGallery=function(){ _renderGalleryBase(); decorateViews(); };
+
+const _renderReaderPageBase=renderReaderPage;
+renderReaderPage=function(t){
+  _renderReaderPageBase(t);
+  const top=document.querySelector('.thread-top');
+  if(top && !top.querySelector('[data-action="print-reader"]')){
+    const b=document.createElement('button'); b.className='btn btn-soft btn-sm'; b.dataset.action='print-reader';
+    b.innerHTML=icon('print',14)+' Печать / PDF';
+    top.insertBefore(b, top.lastElementChild);
+  }
+};
+
+function toggleNotify(){
+  if(!('Notification' in window)){ toast('Браузер не умеет уведомления',{icon:'bellOff'}); return; }
+  if(prefs.notify){ prefs.notify=false; LS.set(K.prefs,prefs); renderHeader(); toast('Уведомления выключены',{icon:'bellOff'}); return; }
+  Notification.requestPermission().then(p=>{
+    prefs.notify = p==='granted'; LS.set(K.prefs,prefs); renderHeader();
+    toast(p==='granted'?'Уведомления включены':'Браузер не дал разрешение',{icon:p==='granted'?'bell':'bellOff'});
+  });
+}
+const _toastBase=toast;
+toast=function(text,opts){
+  const kill=_toastBase(text,opts);
+  try{
+    if(prefs.notify && document.hidden && opts && opts.icon==='chat' && 'Notification' in window && Notification.permission==='granted'){
+      const n=new Notification('Чай на двоих',{body:text,icon:'icon.svg',tag:'tea4two'});
+      n.onclick=()=>{ window.focus(); n.close(); };
+    }
+  }catch(e){}
+  return kill;
+};
+
+const OUTBOX_KEY='tea4two.outbox';
+let outbox=LS.get(OUTBOX_KEY,[]);
+['dbInsertTopic','dbUpdateTopic','dbUpsertTopics','dbDeleteTopic','dbInsertMsgs','dbUpdateMsg','dbDeleteMsgs','dbUpsertProfiles'].forEach(name=>{
+  const orig=window[name];
+  if(typeof orig!=='function') return;
+  window[name]=function(){
+    const args=Array.prototype.slice.call(arguments);
+    if(!cloud.client){
+      outbox.push({fn:name,args:JSON.parse(JSON.stringify(args))});
+      if(outbox.length>400) outbox=outbox.slice(-400);
+      LS.set(OUTBOX_KEY,outbox); renderOfflineBadge(); return;
+    }
+    return orig.apply(null,args);
+  };
+});
+function flushOutbox(){
+  if(!cloud.client || !outbox.length) return;
+  const q=outbox; outbox=[]; LS.set(OUTBOX_KEY,outbox);
+  q.forEach(op=>{ const f=window[op.fn]; if(typeof f==='function'){ try{ f.apply(null,op.args); }catch(e){} } });
+  renderOfflineBadge();
+  toast('Из офлайн-очереди отправлено: '+q.length,{icon:'cloud'});
+}
+function renderOfflineBadge(){
+  const h=$('#app-header'); if(!h) return;
+  let b=h.querySelector('.offline-chip');
+  const off=!navigator.onLine || outbox.length>0;
+  if(off){
+    if(!b){ b=document.createElement('span'); b.className='offline-chip'; const sp=h.querySelector('.head-spacer'); h.insertBefore(b, sp?sp.nextSibling:h.firstChild); }
+    b.textContent = pollMode?'опрос 5с':(navigator.onLine?('в очереди: '+outbox.length):'офлайн');
+    b.title = pollMode?'Realtime не поднялся — опрос каждые 5 секунд':('Изменения сохраняются локально и уйдут в облако при связи');
+  } else if(b) b.remove();
+}
+window.addEventListener('online',()=>{ renderOfflineBadge(); flushOutbox(); });
+window.addEventListener('offline',renderOfflineBadge);
+
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]'); if(!el) return;
+  const a=el.dataset.action;
+  if(a==='global-search') openGlobalSearch();
+  else if(a==='notify-toggle') toggleNotify();
+  else if(a==='install-app') installApp();
+  else if(a==='print-reader') window.print();
+  else if(a==='view-save') saveView();
+  else if(a==='view-apply') applyView(+el.dataset.i);
+  else if(a==='view-del') delView(+el.dataset.i);
+  else if(a==='gs-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id); setTimeout(()=>jumpToMsg(mid),300); }
+});
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); openGlobalSearch(); }
+});
+
+function appBoot(){
+  renderHeader(); decorateUnread(); renderOfflineBadge(); registerSW();
+  setInterval(()=>{ if(cloud.subscribed) flushOutbox(); renderOfflineBadge(); },20000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.view==='thread') markTopicRead(ui.topicId); });
+}
+window.addEventListener('load',appBoot);
+
+/* ---------- ПИНБОРД: фото и файлы диалога сбоку ---------- */
+Object.assign(IC,{
+  pin:'<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/>',
+  shield:'<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',
+  warning:'<path d="M12 2L2 20h20L12 2z"/><path d="M12 9v4M12 17h.01"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="M3 3l18 18"/><path d="M10.6 10.6a3 3 0 004.2 4.2"/><path d="M9.4 5.2A9.7 9.7 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.1"/><path d="M6.2 6.2A17 17 0 002 12s3.5 7 10 7a9.6 9.6 0 003.4-.6"/>',
+  file:'<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>',
+  paperclip:'<path d="M21 11.5l-8.5 8.5a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/>',
+  board:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>'
+});
+if(prefs.boardOpen==null) prefs.boardOpen=true;
+if(prefs.boardOpenMobile==null) prefs.boardOpenMobile=false;
+if(!prefs.boardFilter) prefs.boardFilter='all';
+if(!prefs.boardType) prefs.boardType='all';
+if(prefs.boardQ==null) prefs.boardQ='';
+const boardSel=new Set();
+let boardDrag=null;
+
+function isNarrowBoard(){ return window.innerWidth<=1020; }
+function boardOpen(){ return isNarrowBoard() ? prefs.boardOpenMobile===true : prefs.boardOpen!==false; }
+function setBoardOpen(v){ if(isNarrowBoard()) prefs.boardOpenMobile=v; else prefs.boardOpen=v; LS.set(K.prefs,prefs); }
+function isFileAtt(v){ return typeof v==='string' && v.startsWith('file:'); }
+function fileMeta(v){ try{ return JSON.parse(String(v).slice(5)); }catch(e){ return null; } }
+function humanSize(n){ n=Number(n)||0; if(n<1024) return n+' Б'; if(n<1048576) return Math.round(n/1024)+' КБ'; return (n/1048576).toFixed(1)+' МБ'; }
+function fileExt(n){ const m=String(n||'').match(/\.([a-z0-9]{1,6})$/i); return m?m[1].toUpperCase():'FILE'; }
+function attKind(v){ if(!v) return ''; if(isFileAtt(v)) return 'file'; if(v.startsWith('art:')) return 'art'; return 'image'; }
+function pinState(t,id){ return (t&&t.pins&&t.pins[id]&&t.pins[id].s)||''; }
+function boardItems(){
+  const t=topicById(ui.topicId); if(!t) return [];
+  return topicMsgs(t.id).filter(m=>m.image).map(m=>({m:m,kind:attKind(m.image),st:pinState(t,m.id),o:(t.pins&&t.pins[m.id]&&t.pins[m.id].o)||0}));
+}
+function setPinState(id,s){
+  const t=topicById(ui.topicId); if(!t) return;
+  t.pins=t.pins||{};
+  const cur=t.pins[id]||{};
+  if(!s) delete t.pins[id]; else t.pins[id]={s:s,o:cur.o||Date.now()};
+  persist(); dbUpdateTopic(t); renderBoard(); syncBoardToggle(); play(s==='pin'?'pop':'ui');
+}
+function downloadAtt(m){
+  const v=m.image||'';
+  if(isFileAtt(v)){ const f=fileMeta(v); if(!f) return; const a=document.createElement('a'); a.href=f.d; a.download=f.n||'file'; document.body.appendChild(a); a.click(); a.remove(); return; }
+  if(v.startsWith('art:')){ downloadBlob(new Blob([ART[v.slice(4)]||''],{type:'image/svg+xml'}),'oblozhka.svg'); return; }
+  if(v.startsWith('data:')){ const a=document.createElement('a'); a.href=v; a.download='photo.jpg'; document.body.appendChild(a); a.click(); a.remove(); return; }
+  window.open(v,'_blank','noopener');
+}
+function fileCardHTML(m){
+  const f=fileMeta(m.image)||{n:'файл',s:0};
+  return `<div class="file-card"><span class="fc-ico">${icon('file',20)}<i>${esc(fileExt(f.n))}</i></span>
+    <span class="fc-meta"><b>${esc(f.n)}</b><small>${esc(humanSize(f.s))}</small></span>
+    <button class="btn btn-soft btn-sm" data-action="file-dl" data-id="${m.id}">${icon('download',14)} Скачать</button></div>`;
+}
+async function attachDoc(file){
+  if(!file) return;
+  if(file.size>2*1024*1024){ toast('Файл больше 2 МБ — лучше поделиться ссылкой.',{icon:'file'}); play('error'); return; }
+  if(cloud.client && file.size>600*1024) toast('Файл крупный: у подруги он может появиться только после «Обновить из облака».',{icon:'cloud',dur:6500});
+  const r=new FileReader();
+  r.onload=()=>{ ui.attach='file:'+JSON.stringify({n:file.name,t:file.type||'application/octet-stream',s:file.size,d:String(r.result)}); renderAttach(); play('pop'); };
+  r.onerror=()=>{ toast('Не удалось прочитать файл.',{icon:'file'}); play('error'); };
+  r.readAsDataURL(file);
+}
+function tileHTML(x){
+  const m=x.m, p=P(m.author), sel=boardSel.has(m.id);
+  let thumb;
+  if(x.kind==='file'){
+    const f=fileMeta(m.image)||{n:'файл'};
+    thumb=`<button class="pb-file" data-action="file-dl" data-id="${m.id}" title="Скачать ${esc(f.n)}">${icon('file',22)}<i>${esc(fileExt(f.n))}</i></button>`;
+  } else if(x.kind==='art'){
+    thumb=`<button class="pb-thumb" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">${ART[m.image.slice(4)]||''}</button>`;
+  } else {
+    thumb=`<button class="pb-thumb" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"><img src="${esc(m.image)}" alt="" loading="lazy"></button>`;
+  }
+  return `<div class="pb-tile ${x.st==='pin'?'pinned':''} ${x.st==='hide'?'hidden':''} ${sel?'sel':''}" data-mid="${m.id}" ${x.st==='pin'?'draggable="true"':''}>
+    <span class="pb-check" data-action="board-sel" data-id="${m.id}">${sel?icon('check',12):''}</span>
+    ${x.st==='pin'?`<span class="pb-badge">${icon('pin',11)}</span>`:''}
+    ${thumb}
+    <div class="pb-acts">
+      <button class="mini-btn ${x.st==='pin'?'on':''}" data-action="board-pin" data-id="${m.id}" title="${x.st==='pin'?'Открепить':'Закрепить на доске'}">${icon('pin',13)}</button>
+      <button class="mini-btn ${x.st==='hide'?'on':''}" data-action="board-hide" data-id="${m.id}" title="${x.st==='hide'?'Вернуть на доску':'Скрыть с доски — останется в сообщении'}">${icon(x.st==='hide'?'eye':'eyeOff',13)}</button>
+      <button class="mini-btn" data-action="board-jump" data-id="${m.id}" title="Перейти к сообщению">${icon('reply',13)}</button>
+      <button class="mini-btn" data-action="file-dl" data-id="${m.id}" title="Скачать">${icon('download',13)}</button>
+    </div>
+  </div>`;
+}
+function renderBoard(){
+  const b=document.getElementById('pinboard'); if(!b) return;
+  const t=topicById(ui.topicId); if(!t){ b.innerHTML=''; return; }
+  const all=boardItems();
+  const q=String(prefs.boardQ||'').toLowerCase(), type=prefs.boardType||'all', filt=prefs.boardFilter||'all';
+  const list=all.filter(x=>{
+    if(filt==='pin'&&x.st!=='pin') return false;
+    if(filt==='hide'&&x.st!=='hide') return false;
+    if(filt==='all'&&x.st==='hide') return false;
+    if(type!=='all'&&x.kind!==type) return false;
+    if(q){ const fn=x.kind==='file'?((fileMeta(x.m.image)||{}).n||''):''; const hay=((x.m.body||'')+' '+fn+' '+P(x.m.author).name).toLowerCase(); if(hay.indexOf(q)<0) return false; }
+    return true;
+  });
+  list.sort((a,c)=>{
+    if((a.st==='pin')!==(c.st==='pin')) return a.st==='pin'?-1:1;
+    if(a.st==='pin'&&c.st==='pin') return (a.o||0)-(c.o||0);
+    return c.m.ts-a.m.ts;
+  });
+  const nPin=all.filter(x=>x.st==='pin').length, nHide=all.filter(x=>x.st==='hide').length;
+  b.innerHTML=`
+    <div class="pb-head"><h4>${icon('board',15)} Пинборд</h4><span class="cnt">${all.length}</span>
+      <button class="icon-btn" data-action="board-close" title="Свернуть доску">${icon('x',17)}</button></div>
+    <div class="pb-tools">
+      <div class="pb-search">${icon('search',14)}<input class="input" id="pb-q" placeholder="Поиск по медиа…" value="${esc(prefs.boardQ||'')}"></div>
+      <div class="pb-chips">
+        <button class="chip ${filt==='all'?'active':''}" data-action="board-filter" data-f="all">Архив<span class="n">${all.length-nHide}</span></button>
+        <button class="chip ${filt==='pin'?'active':''}" data-action="board-filter" data-f="pin">${icon('pin',12)} Закреп<span class="n">${nPin}</span></button>
+        <button class="chip ${filt==='hide'?'active':''}" data-action="board-filter" data-f="hide">${icon('eyeOff',12)} Скрытые<span class="n">${nHide}</span></button>
+      </div>
+      <select class="select" id="pb-type" style="padding:7px 30px 7px 11px;font-size:13px">
+        <option value="all" ${type==='all'?'selected':''}>Все типы</option>
+        <option value="image" ${type==='image'?'selected':''}>Фото</option>
+        <option value="art" ${type==='art'?'selected':''}>Рисованные арты</option>
+        <option value="file" ${type==='file'?'selected':''}>Файлы</option>
+      </select>
+    </div>
+    <div class="pb-body thin-scroll">${list.length?`<div class="pb-grid">${list.map(tileHTML).join('')}</div>`:`<div class="pb-empty">Здесь появятся фото и файлы<br>из этого диалога.<br><br>Закрепи важное — оно будет<br>всегда под рукой. Лишнее скрой:<br>оно останется в переписке.</div>`}</div>
+    ${boardSel.size?`<div class="pb-bulk"><b>${boardSel.size}</b>
+      <button class="btn btn-soft btn-sm" data-action="board-bulk" data-s="pin">${icon('pin',13)} Закрепить</button>
+      <button class="btn btn-soft btn-sm" data-action="board-bulk" data-s="hide">${icon('eyeOff',13)} Скрыть</button>
+      <button class="btn btn-soft btn-sm" data-action="board-bulk" data-s="">Вернуть</button>
+      <button class="btn btn-primary btn-sm" data-action="board-bulk-clear">Готово</button></div>`:''}`;
+  const qi=b.querySelector('#pb-q');
+  if(qi) qi.addEventListener('input',debounce(()=>{
+    prefs.boardQ=qi.value; LS.set(K.prefs,prefs); renderBoard();
+    const n=document.getElementById('pb-q'); if(n){ n.focus(); n.selectionStart=n.selectionEnd=n.value.length; }
+  },240));
+  const ty=b.querySelector('#pb-type');
+  if(ty) ty.addEventListener('change',()=>{ prefs.boardType=ty.value; LS.set(K.prefs,prefs); renderBoard(); });
+  bindBoardDnD();
+}
+function bindBoardDnD(){
+  const b=document.getElementById('pinboard'); if(!b) return;
+  b.querySelectorAll('.pb-tile[draggable="true"]').forEach(el=>{
+    el.addEventListener('dragstart',e=>{ boardDrag=el.dataset.mid; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',boardDrag); el.classList.add('dragging'); });
+    el.addEventListener('dragend',()=>{ boardDrag=null; b.querySelectorAll('.pb-drop,.dragging').forEach(x=>x.classList.remove('pb-drop','dragging')); });
+    el.addEventListener('dragover',e=>{ if(!boardDrag||boardDrag===el.dataset.mid) return; e.preventDefault(); el.classList.add('pb-drop'); });
+    el.addEventListener('dragleave',()=>el.classList.remove('pb-drop'));
+    el.addEventListener('drop',e=>{
+      e.preventDefault(); el.classList.remove('pb-drop');
+      const t=topicById(ui.topicId); if(!t||!boardDrag) return;
+      const order=boardItems().filter(x=>x.st==='pin').sort((a,c)=>(a.o||0)-(c.o||0)).map(x=>x.m.id);
+      const from=order.indexOf(boardDrag), to=order.indexOf(el.dataset.mid);
+      if(from<0||to<0) return;
+      order.splice(to,0,order.splice(from,1)[0]);
+      t.pins=t.pins||{}; order.forEach((id,i)=>{ t.pins[id]={s:'pin',o:i}; });
+      persist(); dbUpdateTopic(t); renderBoard(); play('pop');
+    });
+  });
+}
+function syncBoardToggle(){
+  const btn=document.querySelector('[data-action="board-toggle"]'); if(!btn) return;
+  const n=ui.topicId?boardItems().length:0;
+  btn.classList.toggle('on',boardOpen());
+  btn.innerHTML=icon('board',18)+(n?`<i class="bt-n">${n}</i>`:'');
+}
+function injectBoardToggle(){
+  const top=document.querySelector('.thread-top'); if(!top) return;
+  if(!top.querySelector('[data-action="board-toggle"]')){
+    const anchor=top.querySelector('[data-action="thread-menu"]')||top.lastElementChild;
+    const b=document.createElement('button'); b.className='icon-btn'; b.dataset.action='board-toggle'; b.title='Пинборд: фото и файлы этого диалога';
+    if(anchor) top.insertBefore(b,anchor); else top.appendChild(b);
+  }
+  syncBoardToggle();
+}
+function mountBoard(){
+  let b=document.getElementById('pinboard');
+  if(ui.view!=='thread'){ if(b) b.remove(); const s0=document.getElementById('board-scrim'); if(s0) s0.classList.remove('show'); return; }
+  if(!b){ b=document.createElement('aside'); b.id='pinboard'; b.className='pinboard thin-scroll'; b.setAttribute('aria-label','Пинборд медиа'); }
+  const cols=document.querySelector('.thread-cols');
+  const floating=!cols||isNarrowBoard();
+  if(floating){ document.body.appendChild(b); b.classList.add('floating'); b.classList.toggle('show',boardOpen()); if(cols) cols.classList.remove('has-board'); }
+  else { cols.appendChild(b); b.classList.remove('floating','show'); cols.classList.toggle('has-board',boardOpen()); }
+  let s=document.getElementById('board-scrim');
+  if(!s){ s=document.createElement('div'); s.id='board-scrim'; s.className='board-scrim';
+    s.addEventListener('click',()=>{ setBoardOpen(false); mountBoard(); syncBoardToggle(); });
+    document.body.appendChild(s); }
+  s.classList.toggle('show', floating && boardOpen());
+}
+const _renderThreadBoard=renderThread;
+renderThread=function(sb){ _renderThreadBoard(sb); if(ui.view!=='thread') return; injectBoardToggle(); mountBoard(); renderBoard(); };
+const _renderReaderBoard=renderReaderPage;
+renderReaderPage=function(t){
+  _renderReaderBoard(t);
+  document.querySelectorAll('.rp[data-id]').forEach(el=>{
+    const m=msgById(el.dataset.id); if(!m||!isFileAtt(m.image)) return;
+    const fig=el.querySelector('figure'); if(fig) fig.outerHTML=fileCardHTML(m);
+  });
+  injectBoardToggle(); mountBoard(); renderBoard();
+};
+const _renderListBoard=renderList;
+renderList=function(sb){
+  _renderListBoard(sb);
+  document.querySelectorAll('.msg[data-id]').forEach(el=>{
+    const m=msgById(el.dataset.id); if(!m||!isFileAtt(m.image)) return;
+    const holder=el.querySelector('.msg-img,.art-img'); if(holder) holder.outerHTML=fileCardHTML(m);
+  });
+  renderBoard(); syncBoardToggle();
+};
+const _goGalleryBoard=goGallery;
+goGallery=function(){ boardSel.clear(); _goGalleryBoard(); mountBoard(); };
+const _renderAttachBoard=renderAttach;
+renderAttach=function(){
+  _renderAttachBoard();
+  if(!isFileAtt(ui.attach)) return;
+  const slot=$('#attach-slot'), f=fileMeta(ui.attach)||{n:'файл',s:0};
+  if(slot) slot.innerHTML=`<div class="attach-prev"><span class="ap-file">${icon('file',22)}</span>
+    <span>${esc(f.n)} · ${esc(humanSize(f.s))}</span>
+    <button class="mini-btn danger" data-action="attach-remove" title="Убрать">${icon('x',15)}</button></div>`;
+  const btn=$('#send-btn'), ta=$('#composer-ta');
+  if(btn&&ta) btn.disabled=!ta.value.trim()&&!ui.attach;
+};
+const _attachFileBoard=attachFile;
+attachFile=async function(file){
+  if(file && !String(file.type||'').startsWith('image/')){ await attachDoc(file); return; }
+  await _attachFileBoard(file);
+};
+const _openMenuBoard=openMenu;
+openMenu=function(anchor,items){
+  if(anchor && anchor.dataset && anchor.dataset.action==='attach-menu'){
+    items=items.concat([{icon:'paperclip',label:'Загрузить файл (до 2 МБ)',fn:()=>pickFile('*/*',attachDoc)}]);
+  }
+  _openMenuBoard(anchor,items);
+};
+const _msgToTextBoard=msgToText;
+msgToText=function(m){
+  let s=_msgToTextBoard(m);
+  if(isFileAtt(m.image)){ const f=fileMeta(m.image)||{n:'файл'}; s=s.replace('[изображение]','[файл: '+f.n+']'); }
+  return s;
+};
+const _cloudErrBoard=cloudErr;
+cloudErr=function(error,ctx){
+  const msg=String((error&&error.message)||'');
+  if(/pins/i.test(msg) && /column|schema|cache/i.test(msg)){
+    toast('В базе нет колонки pins — открой настройки, скопируй SQL и прогони его ещё раз.',{icon:'cloud',dur:9000}); play('error'); return;
+  }
+  _cloudErrBoard(error,ctx);
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]'); if(!el) return;
+  const a=el.dataset.action, id=el.dataset.id;
+  if(a==='board-toggle'){ setBoardOpen(!boardOpen()); mountBoard(); renderBoard(); syncBoardToggle(); play('ui'); }
+  else if(a==='board-close'){ setBoardOpen(false); mountBoard(); syncBoardToggle(); play('ui'); }
+  else if(a==='board-filter'){ prefs.boardFilter=el.dataset.f; LS.set(K.prefs,prefs); renderBoard(); play('ui'); }
+  else if(a==='board-pin'){ const t=topicById(ui.topicId); setPinState(id, pinState(t,id)==='pin'?'':'pin'); }
+  else if(a==='board-hide'){ const t=topicById(ui.topicId); setPinState(id, pinState(t,id)==='hide'?'':'hide'); }
+  else if(a==='board-jump'){ if(ui.reader){ ui.reader=false; renderThread(); setTimeout(()=>jumpToMsg(id),280); } else jumpToMsg(id); }
+  else if(a==='board-sel'){ if(boardSel.has(id)) boardSel.delete(id); else boardSel.add(id); renderBoard(); play('ui'); }
+  else if(a==='board-bulk'){
+    const t=topicById(ui.topicId); if(!t) return;
+    t.pins=t.pins||{}; let i=Date.now();
+    boardSel.forEach(mid=>{ const s=el.dataset.s; if(!s) delete t.pins[mid]; else t.pins[mid]={s:s,o:i++}; });
+    boardSel.clear(); persist(); dbUpdateTopic(t); renderBoard(); syncBoardToggle(); play('success');
+  }
+  else if(a==='board-bulk-clear'){ boardSel.clear(); renderBoard(); }
+  else if(a==='file-dl'){ const m=msgById(id); if(m) downloadAtt(m); }
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    const b=document.getElementById('pinboard');
+    if(b && b.classList.contains('floating') && b.classList.contains('show')){ setBoardOpen(false); mountBoard(); syncBoardToggle(); }
+  }
+});
+window.addEventListener('resize',debounce(()=>{ if(ui.view==='thread'){ mountBoard(); renderBoard(); syncBoardToggle(); } },220));
+/* ---------- булавка прямо на сообщении ---------- */
+const _msgHTMLPin=msgHTML;
+msgHTML=function(m){
+  let s=_msgHTMLPin(m);
+  if(m && m.image && s.indexOf('<div class="msg-actions">')>=0){
+    const t=topicById(m.topicId); const st=pinState(t,m.id);
+    if(st==='pin') s=s.replace('<div class="msg ','<div class="msg is-pinned ');
+    s=s.replace('<div class="msg-actions">','<div class="msg-actions">'+
+      '<button class="mini-btn '+(st==='pin'?'on':'')+'" data-action="board-pin" data-id="'+m.id+'" title="'+(st==='pin'?'Открепить с пинборда':'Закрепить на пинборде')+'">'+icon('pin',15)+'</button>');
+  }
+  return s;
+};
+function syncPinButtons(id){
+  const t=topicById(ui.topicId); const st=pinState(t,id);
+  document.querySelectorAll('.msg-actions [data-action="board-pin"][data-id="'+id+'"]').forEach(b=>{
+    b.classList.toggle('on', st==='pin');
+    b.title = st==='pin'?'Открепить с пинборда':'Закрепить на пинборде';
+  });
+  document.querySelectorAll('.msg[data-id="'+id+'"]').forEach(el=>el.classList.toggle('is-pinned', st==='pin'));
+}
+const _setPinStatePin=setPinState;
+setPinState=function(id,s){ _setPinStatePin(id,s); syncPinButtons(id); };
+/* ---------- справка, горячие клавиши и выключатель снега ---------- */
+Object.assign(IC,{
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 014.9.6c0 1.6-2.4 2-2.4 3.4"/><circle cx="12" cy="17" r="0.7" fill="currentColor"/>',
+  keyboard:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/>'
+});
+function openHelp(){
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog wide" role="dialog" aria-modal="true">
+    <div class="dlg-head"><h3>${icon('help',18)} Как тут всё устроено</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body thin-scroll"><div class="help-grid">
+      <div class="help-sec"><h5>${icon('board',15)} Альбомы</h5><p>Каждая карточка — фото-тема со своей перепиской. Карточки можно перетаскивать за уголок, сортировать, искать и прятать в архив. Кнопка «Виды» запоминает удобную раскладку одним нажатием.</p></div>
+      <div class="help-sec"><h5>${icon('chat',15)} В диалоге</h5><p>Ответы — кнопка со стрелкой, сердечки — реакция, карандаш — правка (удалённое возвращается через «Вернуть»). Текст оформляется: выдели и нажми Ctrl+B / I / U или кнопки B I U S над полем ввода. Черновик не теряется, если уйти.</p></div>
+      <div class="help-sec"><h5>${icon('board',15)} Пинборд</h5><p>Кнопка с рамкой в шапке диалога собирает все фото и файлы разговора сбоку. Булавка закрепляет важное наверху, глаз прячет лишнее (оно останется в переписке). Булавка есть и прямо на сообщении с фото.</p></div>
+      <div class="help-sec"><h5>${icon('book',15)} Полотно</h5><p>«Закрыть диалог → в архив» превращает переписку в читаемый текст с буквицами, оглавлением и прогрессом. Глава ставится значком ⁋ у абзаца, кнопку «ИИ: главы» Суфлёр предложит разбивку сам. «Печать / PDF» отдаёт сцену файлом.</p></div>
+      <div class="help-sec"><h5>${icon('spark',15)} Суфлёр</h5><p>Панель справа сверху помогает с репликами и поворотами: пресеты под полем ввода, галка «контекст темы» решает, отдавать ли модели переписку. Ответ можно вставить в черновик одной кнопкой.</p></div>
+      <div class="help-sec"><h5>${icon('cloud',15)} Облако и копии</h5><p>При подключённом облаке всё долетает до подруги мгновенно, даже «печатает…». Без сети изменения копятся и уходят сами. Ночная копия раз в сутки снимает слепок архива, восстановить можно из настроек.</p></div>
+      <div class="help-sec"><h5>${icon('keyboard',15)} Горячие клавиши</h5>
+        <div class="kbd-grid">
+          <span class="kbd">Ctrl + K</span><span>поиск по всему архиву</span>
+          <span class="kbd">Ctrl + B / I / U</span><span>жирный / курсив / подчёркнутый</span>
+          <span class="kbd">Ctrl + Shift + X</span><span>зачёркнутый</span>
+          <span class="kbd">Ctrl + Enter</span><span>отправить сообщение или сохранить правку</span>
+          <span class="kbd">Esc</span><span>закрыть окно, панель или правку</span>
+          <span class="kbd">?</span><span>эта справка</span>
+        </div>
+      </div>
+    </div></div>
+    <div class="dlg-foot"><button class="btn btn-primary" data-close>Понятно</button></div>
+  </div></div>`;
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  root.querySelector('[data-scrim]').addEventListener('click',e=>{ if(e.target.hasAttribute('data-scrim')) closeModal(); });
+}
+const _renderFooterHelp=renderFooter;
+renderFooter=function(){
+  _renderFooterHelp();
+  const f=$('#footer');
+  if(f&&!f.querySelector('[data-action="open-help"]')){
+    const b=document.createElement('button'); b.dataset.action='open-help'; b.textContent='справка и горячие клавиши';
+    f.appendChild(b);
+  }
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]'); if(!el) return;
+  if(el.dataset.action==='open-help') openHelp();
+});
+document.addEventListener('keydown',e=>{
+  const tag=(e.target.tagName||'').toLowerCase();
+  if(e.key==='?' && tag!=='input' && tag!=='textarea' && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); openHelp(); }
+});
+
+function snowEnabled(){ return prefs.snow!==false && isNYSeason(); }
+const _initSnowHelp=initSnow;
+initSnow=function(){
+  if(!snowEnabled()){ const s=document.querySelector('.snowflakes'); if(s) s.remove(); return; }
+  _initSnowHelp();
+};
+function toggleSnow(){
+  prefs.snow = (prefs.snow===false);
+  LS.set(K.prefs,prefs);
+  const s=document.querySelector('.snowflakes'); if(s) s.remove();
+  if(snowEnabled()) _initSnowHelp();
+  renderDrawer();
+  toast(prefs.snow?'Снег включён':'Снег выключен',{icon:'spark'});
+}
+const _renderDrawerHelp=renderDrawer;
+renderDrawer=function(){
+  _renderDrawerHelp();
+  const seg=document.querySelector('#theme-seg'); if(!seg) return;
+  if(seg.parentNode.querySelector('#snow-sw')) return;
+  const row=document.createElement('div'); row.className='switch-row'; row.style.marginTop='12px';
+  row.innerHTML=`<span>Новогодний снег</span><button class="switch ${prefs.snow!==false?'on':''}" id="snow-sw" role="switch" aria-checked="${prefs.snow!==false}"></button>`;
+  seg.parentNode.appendChild(row);
+  row.querySelector('#snow-sw').addEventListener('click',toggleSnow);
+};
+/* ---------- спойлеры и воспоминания ---------- */
+Object.assign(IC,{
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  shuffle:'<path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'
+});
+const _mdLiteSpo=mdLite;
+mdLite=function(h){
+  return _mdLiteSpo(h).replace(/\|\|([\s\S]+?)\|\|/g,'<span class="spoiler" data-spoiler title="Спойлер — нажми, чтобы открыть">$1</span>');
+};
+FMT_MARKS.spoiler='||';
+const _fmtBarSpo=fmtBarHTML;
+fmtBarHTML=function(t){
+  return _fmtBarSpo(t).replace('</div>',
+    '<button class="fmt-btn sp" data-fmt="spoiler" data-target="'+t+'" title="Спойлер — скроет текст до нажатия">'+icon('eyeOff',14)+'</button></div>');
+};
+
+function memCard(m){
+  const t=topicById(m.topicId), p=P(m.author);
+  return `<div class="mem-card">
+    <div class="mem-top"><b>${esc(t?t.title:'Без темы')}</b><small>${esc(p.emoji)} ${esc(p.name)} · ${stamp(m.ts)}</small></div>
+    <div class="mem-body">${esc(oneLine(m.body||(m.image?'[изображение]':''),220))}</div>
+    <div class="mem-acts"><button class="btn btn-soft btn-sm" data-action="mem-open" data-id="${m.topicId}" data-mid="${m.id}">${icon('reply',14)} Открыть</button></div>
+  </div>`;
+}
+function memPool(){ return state.messages.filter(m=>m.body||m.image); }
+function memRandom(){
+  const pool=memPool(); if(!pool.length) return '<div class="d-note">В архиве пока пусто.</div>';
+  return memCard(pool[Math.floor(Math.random()*pool.length)]);
+}
+function memOnThisDay(){
+  const now=new Date(), key=now.getMonth()+'-'+now.getDate();
+  const pool=memPool().filter(m=>{ const d=new Date(m.ts); return (d.getMonth()+'-'+d.getDate())===key && d.getFullYear()<now.getFullYear(); });
+  if(!pool.length) return '<div class="d-note">В прошлые годы в этот день записей не было. Зато сегодня можно создать первую 🫖</div>';
+  return pool.sort((a,b)=>b.ts-a.ts).slice(0,8).map(memCard).join('');
+}
+function memToDate(val){
+  if(!val) return '<div class="d-note">Выбери дату — покажу первые сообщения не раньше неё.</div>';
+  const target=new Date(val+'T00:00:00').getTime();
+  if(isNaN(target)) return '<div class="d-note warn">Не понимаю дату.</div>';
+  const pool=memPool().filter(m=>m.ts>=target).sort((a,b)=>a.ts-b.ts);
+  if(!pool.length) return '<div class="d-note warn">После этой даты записей нет.</div>';
+  return pool.slice(0,8).map(memCard).join('');
+}
+function openMemory(tab){
+  tab=tab||'random';
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog wide" role="dialog" aria-modal="true">
+    <div class="dlg-head"><h3>${icon('clock',18)} Воспоминания</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body thin-scroll">
+      <div class="cover-tabs" id="mem-tabs">
+        <button data-mt="random" class="${tab==='random'?'on':''}">${icon('shuffle',14)} Случайное</button>
+        <button data-mt="day" class="${tab==='day'?'on':''}">${icon('clock',14)} В этот день</button>
+        <button data-mt="date" class="${tab==='date'?'on':''}">${icon('calendar',14)} К дате</button>
+      </div>
+      <div id="mem-date-slot" style="${tab==='date'?'':'display:none;'}margin-bottom:10px"><input type="date" class="input" id="mem-date"></div>
+      <div id="mem-out"></div>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-soft" data-close>Закрыть</button><button class="btn btn-primary" id="mem-again">${icon('refresh',15)} Ещё</button></div>
+  </div></div>`;
+  const draw=()=>{
+    const out=$('#mem-out'); if(!out) return;
+    if(tab==='random') out.innerHTML=memRandom();
+    else if(tab==='day') out.innerHTML=memOnThisDay();
+    else out.innerHTML=memToDate(($('#mem-date')||{}).value);
+  };
+  root.querySelectorAll('[data-mt]').forEach(b=>b.addEventListener('click',()=>openMemory(b.dataset.mt)));
+  const d=$('#mem-date'); if(d) d.addEventListener('change',draw);
+  $('#mem-again').addEventListener('click',draw);
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  root.querySelector('[data-scrim]').addEventListener('click',e=>{ if(e.target.hasAttribute('data-scrim')) closeModal(); });
+  draw();
+}
+document.addEventListener('click',e=>{
+  const sp=e.target.closest('[data-spoiler]');
+  if(sp){ e.stopPropagation(); sp.classList.toggle('open'); return; }
+  const el=e.target.closest('[data-action]'); if(!el) return;
+  if(el.dataset.action==='open-memory') openMemory('random');
+  else if(el.dataset.action==='mem-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id); setTimeout(()=>jumpToMsg(mid),300); }
+});
+/* ---------- Шторка вкладок темы ---------- */
+function openTopicSheet(){
+  let s=document.getElementById('topic-sheet'), sc=document.getElementById('sheet-scrim');
+  if(!s){ sc=document.createElement('div'); sc.id='sheet-scrim'; sc.className='sheet-scrim'; document.body.appendChild(sc);
+    s=document.createElement('div'); s.id='topic-sheet'; s.className='sheet thin-scroll'; document.body.appendChild(s);
+    sc.addEventListener('click',closeTopicSheet); }
+  const t=topicById(ui.topicId); if(!t) return;
+  s.innerHTML=`<h4>${icon('board',16)} ${esc(t.title)}</h4>
+    <button class="sh-row" data-action="board-toggle">${icon('board',17)} Пинборд — фото и файлы</button>
+    <button class="sh-row" data-action="notes-open">${icon('edit',17)} Доска идей и персонажей</button>
+    <button class="sh-row" data-action="open-canon">${icon('shield',17)} Канон: правила и состав</button>
+    <button class="sh-row" data-action="stage-toggle">${icon('book',17)} Этап: ${t.stage==='fic'?'вернуть к обсуждению':'перейти к тексту'}</button>
+    <button class="sh-row" data-action="global-search">${icon('search',17)} Поиск по всему архиву</button>
+    <button class="sh-row" data-action="toggle-select">${icon('check',17)} Выбрать сообщения</button>
+    <button class="sh-row" data-action="edit-topic" data-id="${t.id}">${icon('sliders',17)} О теме: название, обложка, описание</button>`;
+  s.classList.add('show'); sc.classList.add('show');
+}
+function closeTopicSheet(){ const s=document.getElementById('topic-sheet'), sc=document.getElementById('sheet-scrim'); if(s)s.classList.remove('show'); if(sc)sc.classList.remove('show'); }
+/* ---------- Плавающий якорь прокрутки: перетаскивание + развёртывание ---------- */
+const JUMP_KEY='tea4two.jumpPos';
+function mountJumpNav(){
+  let anchor=document.getElementById('jump-anchor');
+  const up=document.getElementById('jump-arrow-up');
+  const down=document.getElementById('jump-arrow-down');
+  if(anchor){ anchor.remove(); }
+  if(up) up.remove();
+  if(down) down.remove();
+  if(ui.view!=='thread') return;
+
+  anchor=document.createElement('button');
+  anchor.id='jump-anchor'; anchor.className='jump-anchor';
+  anchor.innerHTML=icon('up',14)+icon('down',14);
+  anchor.title='Зажми и перетащи · тапни — развернуть стрелки';
+  document.body.appendChild(anchor);
+
+  const upEl=document.createElement('button');
+  upEl.id='jump-arrow-up'; upEl.className='jump-arrow up';
+  upEl.innerHTML=icon('up',16); upEl.title='В самый верх';
+  document.body.appendChild(upEl);
+
+  const downEl=document.createElement('button');
+  downEl.id='jump-arrow-down'; downEl.className='jump-arrow down';
+  downEl.innerHTML=icon('down',16); downEl.title='В самый низ';
+  document.body.appendChild(downEl);
+
+  // --- позиция (в процентах, чтобы пережить поворот экрана) ---
+  const saved=LS.get(JUMP_KEY,{x:92,y:55});
+  const place=(xPct,yPct)=>{
+    const w=innerWidth, h=innerHeight;
+    const x=Math.max(8,Math.min(w-52, w*xPct/100-22));
+    const y=Math.max(80,Math.min(h-60, h*yPct/100-22));
+    anchor.style.left=x+'px'; anchor.style.top=y+'px';
+    upEl.style.left=x+'px';   upEl.style.top=(y-54)+'px';
+    downEl.style.left=x+'px'; downEl.style.top=(y+54)+'px';
+  };
+  place(saved.x,saved.y);
+
+  // --- перетаскивание vs тап ---
+  let dragging=false, moved=false, sx=0, sy=0, ox=0, oy=0;
+  anchor.addEventListener('pointerdown',e=>{
+    dragging=true; moved=false;
+    sx=e.clientX; sy=e.clientY;
+    const r=anchor.getBoundingClientRect();
+    ox=r.left; oy=r.top;
+    anchor.setPointerCapture(e.pointerId);
+  });
+  anchor.addEventListener('pointermove',e=>{
+    if(!dragging) return;
+    const dx=e.clientX-sx, dy=e.clientY-sy;
+    if(!moved && Math.hypot(dx,dy)>6){ moved=true; anchor.classList.add('dragging'); }
+    if(moved){
+      const nx=Math.max(8,Math.min(innerWidth-52, ox+dx));
+      const ny=Math.max(80,Math.min(innerHeight-60, oy+dy));
+      anchor.style.left=nx+'px'; anchor.style.top=ny+'px';
+      upEl.style.left=nx+'px';   upEl.style.top=(ny-54)+'px';
+      downEl.style.left=nx+'px'; downEl.style.top=(ny+54)+'px';
+    }
+  });
+  const endDrag=e=>{
+    if(!dragging) return;
+    dragging=false; anchor.classList.remove('dragging');
+    if(moved){
+      const r=anchor.getBoundingClientRect();
+      LS.set(JUMP_KEY,{x:(r.left+22)/innerWidth*100, y:(r.top+22)/innerHeight*100});
+      e.preventDefault();
+    }
+  };
+  anchor.addEventListener('pointerup',endDrag);
+  anchor.addEventListener('pointercancel',endDrag);
+
+  // --- тап = toggle / сворачивание ---
+  anchor.addEventListener('click',e=>{
+    if(moved) return;
+    anchor.classList.toggle('expanded');
+  });
+  const collapse=()=>anchor.classList.remove('expanded');
+  [upEl,downEl].forEach(el=>el.addEventListener('click',collapse));
+  document.addEventListener('click',e=>{
+    if(!anchor.contains(e.target) && !upEl.contains(e.target) && !downEl.contains(e.target)) collapse();
+  });
+
+  // --- действия стрелок (с тем же «Вернуться») ---
+  upEl.addEventListener('click',()=>{
+    const from=scrollY;
+    window.scrollTo({top:0,behavior:'smooth'});
+    toast('В начало',{icon:'up',dur:4000,action:{label:'Вернуться',fn:()=>window.scrollTo({top:from,behavior:'smooth'})}});
+  });
+  downEl.addEventListener('click',()=>{
+    const from=scrollY;
+    window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+    toast('В конец',{icon:'down',dur:4000,action:{label:'Вернуться',fn:()=>window.scrollTo({top:from,behavior:'smooth'})}});
+  });
+
+  // --- переадресация поворота экрана ---
+  window.addEventListener('resize',debounce(()=>{ place(saved.x,saved.y); },120));
+}
+/* ---------- закладка чтения: локально, у каждой своя ---------- */
+function readPosNow(){
+  const tid=ui.topicId; if(!tid||ui.view!=='thread') return;
+  const sel=ui.reader?'.rp[data-id]':'.msg[data-id]';
+  let cur=null;
+  document.querySelectorAll(sel).forEach(el=>{ if(el.getBoundingClientRect().top<160) cur=el.dataset.id; });
+  prefs.readPos[tid]={msg:cur,y:Math.round(scrollY),view:ui.reader?'reader':'thread',ts:Date.now()};
+  LS.set(K.prefs,prefs);
+}
+const readPosSave=debounce(readPosNow,400);
+window.addEventListener('scroll',readPosSave,{passive:true});
+function readPosRestore(t){
+  if(!t) return false;
+  const rp=prefs.readPos[t.id]; if(!rp||!rp.msg) return false;
+  const wantReader=rp.view==='reader';
+  if(wantReader!==!!ui.reader) return false;
+  requestAnimationFrame(()=>{
+    const el=document.querySelector((wantReader?'.rp[data-id="':'.msg[data-id="')+rp.msg+'"]');
+    if(el) el.scrollIntoView({block:'start'});
+    else window.scrollTo(0,rp.y||0);
+  });
+  return true;
+}
+const _renderThreadPos=renderThread;
+renderThread=function(sb){ _renderThreadPos(sb); if(ui.view==='thread'&&!ui.reader) readPosRestore(topicById(ui.topicId)); };
+const _renderReaderPos=renderReaderPage;
+renderReaderPage=function(t){ _renderReaderPos(t); if(ui.view==='thread'&&ui.reader) readPosRestore(t); };
+/* ---------- Полноэкранная правка на телефоне + поиск внутри правки ---------- */
+const isPhone=()=>window.innerWidth<=760;
+let efState=null, efFit=null;
+function openEditFull(m){
+  if(!m) return;
+  efState={id:m.id,matches:[],idx:0};
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="editfull" id="editfull">
+    <div class="ef-head">
+      <button class="icon-btn" data-ef="close" title="Свернуть">${icon('x',18)}</button>
+      <span class="ef-title">Правка · ${esc(P(m.author).name)}</span>
+      <span class="ef-count" id="ef-count"></span>
+    </div>
+    <div class="ef-search">
+      ${icon('search',15)}
+      <input class="input" id="ef-q" placeholder="Найти в правке…" autocomplete="off">
+      <button class="mini-btn" data-ef="prev" title="Предыдущее (Shift+Enter)">${icon('up',14)}</button>
+      <button class="mini-btn" data-ef="next" title="Следующее (Enter)">${icon('down',14)}</button>
+    </div>
+    <textarea class="ef-ta thin-scroll" id="ef-ta">${esc(m.body||'')}</textarea>
+    <div class="ef-foot">
+      ${fmtBarHTML('ef-ta')}
+      <span class="cnt" id="ef-cnt"></span>
+      <button class="btn btn-soft btn-sm" data-ef="cancel">Отмена</button>
+      <button class="btn btn-primary btn-sm" data-ef="save">${icon('check',14)} Сохранить</button>
+    </div>
+  </div>`;
+  const ta=$('#ef-ta');
+  if(prefs.editFull&&prefs.editFull.id===m.id) ta.value=prefs.editFull.body;
+  const efDraft=debounce(()=>{ prefs.editFull={id:m.id,body:ta.value}; LS.set(K.prefs,prefs); },300);
+  const updCnt=()=>{ $('#ef-cnt').textContent=fmt(ta.value.length)+' знаков'; efDraft(); };
+  ta.addEventListener('input',updCnt); updCnt();
+  root.onclick=efClick;
+  const q=$('#ef-q');
+  q.addEventListener('input',debounce(()=>efBuild(q.value),150));
+  q.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); efJump(e.shiftKey?-1:1); } });
+  efFit=()=>{ const el=$('#editfull'); if(el&&window.visualViewport) el.style.height=window.visualViewport.height+'px'; };
+  efFit(); if(window.visualViewport) window.visualViewport.addEventListener('resize',efFit);
+  setTimeout(()=>ta.focus(),80);
+}
+function efBuild(q){
+  const ta=$('#ef-ta'); if(!ta||!efState) return;
+  efState.matches=[]; efState.idx=0;
+  const s=String(q||'').toLowerCase(), v=ta.value.toLowerCase();
+  if(s){ let i=v.indexOf(s); while(i>=0&&efState.matches.length<500){ efState.matches.push(i); i=v.indexOf(s,i+1); } }
+  efPaint(); if(efState.matches.length) efJump(0,true);
+}
+function efPaint(){
+  const c=$('#ef-count'); if(!c||!efState) return;
+  c.textContent=efState.matches.length?`${Math.min(efState.idx+1,efState.matches.length)} из ${efState.matches.length}`:'';
+}
+function efJump(d,abs){
+  const ta=$('#ef-ta'), q=$('#ef-q'); if(!ta||!efState||!efState.matches.length) return;
+  const len=(q&&q.value?q.value.length:1);
+  efState.idx=abs?0:(efState.idx+d+efState.matches.length)%efState.matches.length;
+  const pos=efState.matches[efState.idx];
+  ta.focus(); ta.setSelectionRange(pos,pos+len);
+  const lh=parseFloat(getComputedStyle(ta).lineHeight)||24;
+  const line=(ta.value.slice(0,pos).match(/\n/g)||[]).length;
+  ta.scrollTop=Math.max(0,line*lh-ta.clientHeight/2);
+  efPaint();
+}
+function efClick(e){
+  const b=e.target.closest('[data-ef]'); if(!b) return;
+  const a=b.dataset.ef, ta=$('#ef-ta');
+  if(a==='close'||a==='cancel'){ efClose(false); }
+  else if(a==='prev'){ efJump(-1); }
+  else if(a==='next'){ efJump(1); }
+  else if(a==='save'){
+    const m=msgById(efState?efState.id:null); if(!m) return;
+    const body=ta.value.trim();
+    if(!body&&!m.image){ toast('Пустое сообщение можно удалить, а не сохранять 🙂',{icon:'edit'}); return; }
+    m.body=body; m.editedAt=Date.now();
+    efClose(false);
+    persist(); dbUpdateMsg(m); renderList(); play('send');
+    toast('Сообщение изменено',{icon:'edit'});
+  }
+}
+function efClose(keep){
+  if(!keep){ delete prefs.editFull; LS.set(K.prefs,prefs); }
+  $('#modal-root').innerHTML='';
+  if(efFit&&window.visualViewport) window.visualViewport.removeEventListener('resize',efFit);
+  efFit=null; efState=null;
+}
+/* ---------- Доска идей: отдельный экран ---------- */
+function openIdeaBoard(){
+  const t=topicById(ui.topicId); if(!t) return;
+  t.notes=t.notes||[];
+  ui.view='board';
+  $('#main').innerHTML=`
+    <div class="ib-wrap">
+      <div class="ib-top">
+        <button class="icon-btn" data-action="back" title="К альбомам">${icon('back',20)}</button>
+        <div class="ib-title">Доска идей · ${esc(t.title)}</div>
+        <button class="btn btn-soft btn-sm" data-action="board-to-thread">${icon('chat',14)} К переписке</button>
+      </div>
+      <div class="ib-intro">Накидай идеи, референсы, правила, характеры персонажей. Двигай карточки стрелочками, удаляй крестиком. Автосохранение — всё сразу улетает в облако.</div>
+      <div class="ib-grid" id="ib-grid"></div>
+      <div class="ib-create" id="ib-create"></div>
+    </div>`;
+  renderIdeaCards();
+  renderIdeaCreate();
+}
+function renderIdeaCards(){
+  const t=topicById(ui.topicId); const grid=$('#ib-grid'); if(!grid) return;
+  if(!t.notes||!t.notes.length){ grid.innerHTML='<div class="ib-empty">Пока пусто. Создай первую карточку ниже.</div>'; return; }
+  grid.innerHTML=t.notes.map((n,i)=>`
+    <div class="ib-card" data-nid="${n.id}">
+      <div class="ib-kind">${icon('edit',12)} карточка ${i+1} из ${t.notes.length}</div>
+      ${n.title?`<h4>${esc(n.title)}</h4>`:''}
+      ${n.image?`<img class="ib-img" src="${esc(n.image)}" data-action="lightbox" data-src="${esc(n.image)}" alt="">`:''}
+      ${n.text?`<div class="ib-text">${esc(n.text)}</div>`:''}
+      <div class="ib-meta">${dateShort(n.ts)}</div>
+      <div class="ib-acts">
+        <button class="mini-btn" data-action="note-edit" data-id="${n.id}" title="Редактировать">${icon('edit',14)}</button>
+        <button class="mini-btn" data-action="note-up" data-id="${n.id}" title="Выше">${icon('up',14)}</button>
+        <button class="mini-btn" data-action="note-down" data-id="${n.id}" title="Ниже">${icon('down',14)}</button>
+        <button class="mini-btn danger" data-action="note-del" data-id="${n.id}" title="Удалить">${icon('trash',14)}</button>
+      </div>
+    </div>`).join('');
+}
+function renderIdeaCreate(editId){
+  const box=$('#ib-create'); if(!box) return;
+  const t=topicById(ui.topicId);
+  const existing=editId?(t.notes||[]).find(n=>n.id===editId):null;
+  const isEdit=!!existing;
+  box.innerHTML=`
+    <h4>${icon(isEdit?'edit':'plus',16)} ${isEdit?'Редактировать карточку':'Новая карточка'}</h4>
+    <input class="input ib-title-input" id="nc-title" placeholder="Заголовок (опционально)" value="${isEdit?esc(existing.title||''):''}">
+    <textarea class="ib-ta thin-scroll" id="nc-text" placeholder="Идея, правило, референс, характер…">${isEdit?esc(existing.text||''):''}</textarea>
+    <div class="ib-form-row">
+      <button class="btn btn-soft btn-sm" id="nc-img">${icon('image',14)} ${isEdit&&existing.image?'Картинка прикреплена':'Картинка'}</button>
+      <span style="flex:1"></span>
+      ${isEdit?`<button class="btn btn-soft btn-sm" data-action="note-edit-cancel">Отмена</button>`:''}
+      <button class="btn btn-primary btn-sm" id="nc-save">${icon('check',14)} ${isEdit?'Сохранить':'Добавить'}</button>
+    </div>`;
+  let img=(isEdit&&existing.image)?existing.image:'';
+  $('#nc-img').addEventListener('click',()=>pickFile('image/*',async f=>{
+    try{ img=await fileToDataURL(f,1200,.8); $('#nc-img').innerHTML=icon('image',14)+' Картинка прикреплена'; play('pop'); }catch(e){}
+  }));
+  $('#nc-save').addEventListener('click',()=>{
+    const title=$('#nc-title').value.trim();
+    const text=$('#nc-text').value.trim();
+    if(!title&&!text&&!img){ toast('Заполни хотя бы заголовок, текст или картинку',{icon:'edit'}); play('error'); return; }
+    if(isEdit){
+      existing.title=title; existing.text=text; existing.image=img;
+    } else {
+      t.notes.push({id:uuid(),title,text,image:img,ts:Date.now()});
+    }
+    persist(); dbUpdateTopic(t); renderIdeaCards(); renderIdeaCreate(); play('success');
+    toast(isEdit?'Карточка обновлена':'Карточка добавлена',{icon:'check'});
+  });
+  setTimeout(()=>$('#nc-text').focus(),60);
+}
+/* ---------- Хранитель канона: правила мира и состав ---------- */
+function canonOf(t){ t.canon=t.canon||{}; t.canon.rules=t.canon.rules||[]; t.canon.cast=t.canon.cast||[]; t.canon.violations=t.canon.violations||[]; return t.canon; }
+function openCanon(tab, editId){
+  tab=tab||'rules';
+  const t=topicById(ui.topicId); if(!t) return;
+  const c=canonOf(t);
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog wide"><div class="dlg-head"><h3>${icon('shield',18)} Канон: ${esc(t.title)}</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body thin-scroll">
+      <div class="cover-tabs" id="cn-tabs">
+        <button data-cn-tab="rules" class="${tab==='rules'?'on':''}">${icon('book',14)} Правила мира</button>
+        <button data-cn-tab="cast" class="${tab==='cast'?'on':''}">${icon('chat',14)} Кто участвует</button>
+        <button data-cn-tab="violations" class="${tab==='violations'?'on':''}">${icon('warning',14)} Нарушения <span style="background:var(--amber);color:#fff;border-radius:999px;padding:1px 7px;font-size:11px;margin-left:4px">${c.violations.filter(v=>v.state==='pending').length}</span></button>
+      </div>
+      <div id="cn-list"></div>
+      <div id="cn-form" style="margin-top:14px"></div>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-primary" data-close>Готово</button></div></div></div>`;
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  root.querySelector('[data-scrim]').addEventListener('click',e=>{ if(e.target.hasAttribute('data-scrim')) closeModal(); });
+  root.querySelectorAll('[data-cn-tab]').forEach(b=>b.addEventListener('click',()=>openCanon(b.dataset.cnTab)));
+  const drawList=()=>{
+    const box=$('#cn-list');
+    if(tab==='rules'){
+      box.innerHTML=c.rules.length?c.rules.map(r=>`<div class="cn-row"><div class="cn-txt">${esc(r.text)}<small>${esc(r.by)} · ${dateShort(r.ts)}</small></div>
+        <div class="cn-acts"><button class="mini-btn" data-action="canon-rule-edit" data-id="${r.id}" title="Править">${icon('edit',14)}</button><button class="mini-btn danger" data-action="canon-rule-del" data-id="${r.id}" title="Удалить">${icon('trash',14)}</button></div></div>`).join('')
+        :'<div class="d-note">Правил пока нет. Добавь первое ниже — например: «Коко не говорит по-человечески» или «действие происходит только в Питере».</div>';
+    } else {
+      box.innerHTML=c.cast.length?c.cast.map(p=>`<div class="cn-row"><div class="cn-txt"><b>${esc(p.name)}</b>${p.role?` — ${esc(p.role)}`:''}${p.notes?`<small>${esc(p.notes)}</small>`:''}</div>
+        <div class="cn-acts"><button class="mini-btn" data-action="canon-cast-edit" data-id="${p.id}" title="Править">${icon('edit',14)}</button><button class="mini-btn danger" data-action="canon-cast-del" data-id="${p.id}" title="Убрать">${icon('trash',14)}</button></div></div>`).join('')
+        :'<div class="d-note">Состав пуст. Добавь персонажей: имя, роль, пара слов о характере.</div>';
+    }
+  };
+  const drawForm=()=>{
+    const box=$('#cn-form');
+    const er=tab==='rules'?c.rules.find(x=>x.id===editId):null;
+    const ec=tab==='cast'?c.cast.find(x=>x.id===editId):null;
+    if(tab==='rules'){
+      box.innerHTML=`<div class="field"><label>${er?'Правило':'Новое правило'}</label><textarea class="textarea" id="cn-rule-ta" rows="2" placeholder="Например: магия в этом мире работает только ночью">${er?esc(er.text):''}</textarea></div>
+        <button class="btn btn-primary btn-sm" id="cn-rule-save">${icon('check',14)} ${er?'Сохранить':'Добавить правило'}</button>`;
+      $('#cn-rule-save').addEventListener('click',()=>{
+        const v=$('#cn-rule-ta').value.trim(); if(!v){ play('error'); return; }
+        if(er){ er.text=v; } else { c.rules.push({id:uuid(),text:v,by:P(identity||'a').name,ts:Date.now()}); }
+        persist(); dbUpdateTopic(t); openCanon('rules'); play('success');
+      });
+    } else {
+      box.innerHTML=`<div class="field"><label>Имя</label><input class="input" id="cn-cast-name" value="${ec?esc(ec.name):''}" placeholder="Имя персонажа"></div>
+        <div class="field"><label>Роль</label><input class="input" id="cn-cast-role" value="${ec?esc(ec.role||''):''}" placeholder="Кем является в истории"></div>
+        <div class="field"><label>Заметки</label><textarea class="textarea" id="cn-cast-notes" rows="2" placeholder="Характер, речи, табу">${ec?esc(ec.notes||''):''}</textarea></div>
+        <button class="btn btn-primary btn-sm" id="cn-cast-save">${icon('check',14)} ${ec?'Сохранить':'Добавить в состав'}</button>`;
+      $('#cn-cast-save').addEventListener('click',()=>{
+        const n=$('#cn-cast-name').value.trim(); if(!n){ play('error'); return; }
+        const r=$('#cn-cast-role').value.trim(), no=$('#cn-cast-notes').value.trim();
+        if(ec){ ec.name=n; ec.role=r; ec.notes=no; } else { c.cast.push({id:uuid(),name:n,role:r,notes:no}); }
+        persist(); dbUpdateTopic(t); openCanon('cast'); play('success');
+      });
+    }
+  };
+  drawList(); drawForm();
+  // --- кнопка «Проверить канон сейчас» ---
+  const checkBtn=document.createElement('button');
+  checkBtn.className='btn btn-soft btn-sm'; checkBtn.style.marginTop='12px';
+  checkBtn.innerHTML=icon('warning',14)+' Проверить все сообщения';
+  checkBtn.addEventListener('click',async()=>{
+    const mm=topicMsgs(t.id);
+    toast(`Хранитель проверяет ${mm.length} сообщений…`,{icon:'warning'});
+    for(const m of mm) await checkCanon(m);
+    toast('Проверка завершена',{icon:'check'});
+    openCanon('violations');
+  });
+  root.querySelector('.dlg-body').appendChild(checkBtn);
+    // --- вкладка нарушений ---
+  const drawViolations=()=>{
+    const box=$('#cn-list');
+    const pending=c.violations.filter(v=>v.state==='pending');
+    box.innerHTML=pending.length?pending.map(v=>{
+      const m=msgById(v.msgId); const rule=c.rules.find(r=>r.id===v.ruleId);
+      return `<div class="cn-viol-row">
+        <div class="cn-viol-txt"><b>Сообщение:</b> ${esc(m?m.body:'(удалено)')}</div>
+        <div class="cn-viol-txt" style="margin-top:6px"><b>Нарушает правило:</b> ${rule?esc(rule.text):'(правило удалено)'}</div>
+        <div class="cn-viol-txt" style="margin-top:4px;font-size:12px">${esc(v.text)}</div>
+        <div class="cn-viol-acts">
+          <button class="btn btn-soft btn-sm" data-action="canon-v-keep" data-id="${v.id}">Подтвердить</button>
+          <button class="btn btn-soft btn-sm" data-action="canon-v-dismiss" data-id="${v.id}">Отклонить</button>
+        </div>
+      </div>`;
+    }).join(''):'<div class="d-note">Нарушений пока нет. Хранитель проверит новые сообщения автоматически.</div>';
+  };
+  if(tab==='violations') drawViolations();
+} 
+/* ---------- Автопроверка канона через Суфлёра ---------- */
+async function checkCanon(msg){
+  if(!msg||!msg.body) return;
+  const t=topicById(msg.topicId); if(!t) return;
+  const c=canonOf(t);
+  if(!c.rules.length) return;
+  if(!prConfigured()) return;
+  if(AI.busy) return;
+  const rules=c.rules.map(r=>`- ${r.text}`).join('\n');
+  const cast=c.cast.length?`\nСостав:\n${c.cast.map(p=>`- ${p.name}${p.role?` (${p.role})`:''}${p.notes?`: ${p.notes}`:''}`).join('\n')}`:'';
+  const prompt=`Проверь сообщение на соответствие канону.\n\nПравила мира:\n${rules}${cast}\n\nСообщение:\n${msg.body}\n\nЕсли есть нарушения, верни JSON-массив: [{"ruleIndex":0,"text":"краткое объяснение"}]. ruleIndex — номер правила (с 0). Если нарушений нет, верни пустой массив [].`;
+  const msgs=[{role:'system',content:'Ты — Хранитель канона. Проверяешь сообщения на противоречия правилам мира. Отвечай только JSON.'},{role:'user',content:prompt}];
+  let acc=''; AI.abort=new AbortController();
+  try{
+    if(AI.cfg.provider==='ollama') await prOllama(msgs,c=>acc+=c); else await prAPI(msgs,c=>acc+=c);
+    const raw=acc.replace(/```json|```/g,''); const a=raw.indexOf('['), b=raw.lastIndexOf(']');
+    if(a<0||b<a) return;
+    const violations=JSON.parse(raw.slice(a,b+1));
+    if(!Array.isArray(violations)) return;
+    violations.forEach(v=>{
+      if(typeof v.ruleIndex==='number' && v.ruleIndex>=0 && v.ruleIndex<c.rules.length){
+        c.violations.push({id:uuid(),msgId:msg.id,ruleId:c.rules[v.ruleIndex].id,text:v.text||'',state:'pending',ts:Date.now()});
+      }
+    });
+    persist(); dbUpdateTopic(t);
+    if(violations.length) toast(`Хранитель нашёл ${violations.length} нарушений`,{icon:'warning',dur:5000});
+  }catch(e){}
+  finally{ AI.abort=null; }
+}
+/* ---------- Полноэкранный композер ---------- */
+function openComposeFull(){
+  const ta0 = $('#composer-ta'); if(!ta0) return;
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="compose-full" id="compose-full">
+    <div class="cf-head">
+      <button class="icon-btn" data-cf="close" title="Свернуть">${icon('x',18)}</button>
+      <span class="cf-title">Новое сообщение</span>
+    </div>
+<textarea class="cf-ta thin-scroll" id="cf-ta" placeholder="**жирный**, *курсив*, ||спойлер||">${esc(ta0.value)}</textarea>
+    <div class="cf-tools" id="cf-tools">
+      ${fmtBarHTML('cf-ta')}
+      <button class="icon-btn" data-cf="attach" title="Прикрепить">${icon('image',18)}</button>
+    </div>
+    <div class="cf-foot">
+      <button class="icon-btn" data-cf="toggle-tools" title="Инструменты">${icon('plus',18)}</button>
+      <span style="flex:1"></span>
+      <button class="btn btn-primary btn-sm" data-cf="send">${icon('send',14)} Отправить</button>
+    </div>
+  </div>`;
+  const ta = $('#cf-ta');
+  ta.focus();
+  const sync = () => { ta0.value = ta.value; composerInput(); };
+  ta.addEventListener('input', debounce(sync, 300));
+  root.onclick = (e) => {
+    const b = e.target.closest('[data-cf]'); if(!b) return;
+    const a = b.dataset.cf;
+    if(a==='close'){ sync(); root.innerHTML=''; }
+    else if(a==='toggle-tools'){ $('#cf-tools').classList.toggle('show'); }
+    else if(a==='send'){ sync(); root.innerHTML=''; sendMessage(); }
+    else if(a==='attach'){
+      pickFile('image/*', async f => {
+        try {
+          const url = await fileToDataURL(f, cloud.client ? 1100 : 1400, cloud.client ? 0.72 : 0.85);
+          sync(); root.innerHTML='';
+          ui.attach = url; renderAttach();
+          toast('Картинка прикреплена', {icon:'image'});
+        } catch(e){}
+      });
+    }
+  };
+}
+/* ---------- Долгий тап по картинке пинборда ---------- */
+let longPressTimer=null;
+document.addEventListener('touchstart', e=>{
+  const tile=e.target.closest('.pb-tile'); if(!tile) return;
+  longPressTimer=setTimeout(()=>{
+    const mid=tile.dataset.mid; const m=msgById(mid); if(!m) return;
+    const p=P(m.author);
+    const info=document.createElement('div');
+    info.className='pb-info';
+    info.innerHTML=`<div class="pb-info-content">
+      ${m.image&&!isFileAtt(m.image)?`<img class="pb-info-img" src="${esc(m.image)}" alt="">`:''}
+      <div class="pb-info-text">${esc(m.body||'(без текста)')}</div>
+      <div class="pb-info-meta">${esc(p.emoji)} ${esc(p.name)} · ${stamp(m.ts)}</div>
+      <button class="btn btn-soft btn-sm" style="margin-top:12px;width:100%" data-pb-close>Закрыть</button>
+    </div>`;
+    document.body.appendChild(info);
+    info.querySelector('[data-pb-close]').addEventListener('click',()=>info.remove());
+    info.addEventListener('click',e=>{ if(e.target===info) info.remove(); });
+  }, 500);
+});
+document.addEventListener('touchend', ()=>{ clearTimeout(longPressTimer); });
+document.addEventListener('touchmove', ()=>{ clearTimeout(longPressTimer); });
+/* ---------- несколько входов в одном браузере ---------- */
+const ACCT_LS='tea4two.accounts';
+function acctList(){ return LS.get(ACCT_LS,[]); }
+function acctSave(l){ LS.set(ACCT_LS,l); }
+function acctSK(email){ return 'sb-tea-'+String(email||'default').toLowerCase(); }
+function acctActive(){ return prefs.activeEmail||''; }
+function acctSetActive(email){ prefs.activeEmail=String(email||'').toLowerCase(); LS.set(K.prefs,prefs); }
+function acctRemember(email){
+  email=String(email||'').toLowerCase(); if(!email) return;
+  const l=acctList().filter(a=>a.email!==email); l.unshift({email:email});
+  acctSave(l.slice(0,6));
+}
+let _acctWrapped=false;
+function ensureAcctWrap(){
+  if(_acctWrapped || !window.supabase || !supabase.createClient) return;
+  const base=supabase.createClient;
+  supabase.createClient=function(url,key,opts){
+    opts=opts||{}; opts.auth=Object.assign({},opts.auth,{storageKey:acctSK(acctActive())});
+    return base.call(supabase,url,key,opts);
+  };
+  _acctWrapped=true;
+}
+const _loadSupabaseAcct=loadSupabase;
+loadSupabase=function(){ return _loadSupabaseAcct().then(()=>{ ensureAcctWrap(); }); };
+function acctReclient(){
+  if(!cloud.creds) return;
+  ensureAcctWrap();
+  if(cloud.channel&&cloud.client){ try{ cloud.client.removeChannel(cloud.channel); }catch(e){} }
+  cloud.client=supabase.createClient(cloud.creds.url,cloud.creds.key);
+  cloud.channel=null; cloud.subscribed=false;
+}
+function acctMigrate(){
+  if(acctActive()) return;
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(/^sb-.*-auth-token$/.test(k)){ const v=localStorage.getItem(k); if(v) localStorage.setItem(acctSK(''),v); break; }
+    }
+  }catch(e){}
+}
+function acctSwitch(email){
+  acctSetActive(email); acctRemember(email); acctReclient();
+  cloud.client.auth.getSession().then(({data})=>{
+    if(data&&data.session){ cloudProceed(false); }
+    else { authModal(); const f=$('#au-email'); if(f) f.value=email; }
+  });
+}
+function acctMenu(anchor){
+  const items=acctList().map(a=>({icon:'chat',label:a.email+(a.email===acctActive()?' · сейчас':''),fn:()=>acctSwitch(a.email)}));
+  items.push({icon:'plus',label:'Войти как другой…',fn:()=>{ acctSetActive(''); acctReclient(); authModal(); }});
+  openMenu(anchor,items);
+}
+document.addEventListener('click',e=>{
+  const go=e.target.closest&&e.target.closest('#au-go'); if(!go) return;
+  const em=String((($('#au-email')||{}).value)||'').trim().toLowerCase(); if(!em) return;
+  if(acctActive()===em) return;
+  acctSetActive(em); acctRemember(em); acctReclient();
+},true);
+document.addEventListener('click',e=>{
+  const el=e.target.closest&&e.target.closest('[data-action="acct-menu"]'); if(!el) return;
+  acctMenu(el);
+});
+acctMigrate();
+/* ---------- фото в Supabase Storage ---------- */
+const TEA_BUCKET='tea-media';
+function isDataImg(v){ return typeof v==='string' && v.startsWith('data:image/'); }
+async function teaUpload(dataURL){
+  const blob=await (await fetch(dataURL)).blob();
+  const ext=(blob.type.split('/')[1]||'jpg').replace('jpeg','jpg');
+  const path=uuid()+'.'+ext;
+  const {error}=await cloud.client.storage.from(TEA_BUCKET).upload(path,blob,{contentType:blob.type,cacheControl:'31536000',upsert:false});
+  if(error) throw error;
+  return cloud.client.storage.from(TEA_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+async function teaMsgRow(m){ if(isDataImg(m.image)&&cloud.client){ try{ m.image=await teaUpload(m.image); }catch(e){} } return m; }
+const _dbInsertMsgsStorage=dbInsertMsgs;
+dbInsertMsgs=async function(arr){ for(const m of arr) await teaMsgRow(m); return _dbInsertMsgsStorage(arr); };
+const _dbUpdateMsgStorage=dbUpdateMsg;
+dbUpdateMsg=async function(m){ await teaMsgRow(m); return _dbUpdateMsgStorage(m); };
+const _dbInsertTopicStorage=dbInsertTopic;
+dbInsertTopic=async function(t){ await teaTopicRow(t); return _dbInsertTopicStorage(t); };
+const _dbUpdateTopicStorage=dbUpdateTopic;
+dbUpdateTopic=async function(t){ await teaTopicRow(t); return _dbUpdateTopicStorage(t); };
+const _dbUpsertTopicsStorage=dbUpsertTopics;
+dbUpsertTopics=async function(arr){ for(const t of arr) await teaTopicRow(t); return _dbUpsertTopicsStorage(arr); };
+const _sendMessageStorage=sendMessage;
+sendMessage=async function(){ if(isDataImg(ui.attach)&&cloud.client){ try{ ui.attach=await teaUpload(ui.attach); renderAttach(); }catch(e){} } return _sendMessageStorage(); };
+const _pushLocalStorage=pushLocal;
+pushLocal=async function(f){ await migrateMedia(); return _pushLocalStorage(f); };
+
+/* ---------- ФОТОСЕЙФ: локальная копия байтов + полный бэкап ---------- */
+const VAULT_DB='tea-vault', VAULT_STORE='bytes';
+function vaultOpen(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open(VAULT_DB,1);
+    r.onupgradeneeded=()=>{ r.result.createObjectStore(VAULT_STORE); };
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+}
+async function vaultPut(key,blob){
+  try{ const db=await vaultOpen();
+    await new Promise((res,rej)=>{ const tx=db.transaction(VAULT_STORE,'readwrite'); tx.objectStore(VAULT_STORE).put(blob,key); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); });
+    db.close();
+  }catch(e){}
+}
+async function vaultGet(key){
+  try{ const db=await vaultOpen();
+    const b=await new Promise((res,rej)=>{ const tx=db.transaction(VAULT_STORE,'readonly'); const q=tx.objectStore(VAULT_STORE).get(key); q.onsuccess=()=>res(q.result||null); q.onerror=()=>rej(q.error); });
+    db.close(); return b;
+  }catch(e){ return null; }
+}
+const _teaUploadVault=teaUpload;
+teaUpload=async function(dataURL){
+  const url=await _teaUploadVault(dataURL);
+  try{ const blob=await (await fetch(dataURL)).blob(); await vaultPut(url,blob); }catch(e){}
+  return url;
+};
+document.addEventListener('load',e=>{
+  const img=e.target;
+  if(img&&img.tagName==='IMG'){
+    const src=img.getAttribute('src')||'';
+    if(/supabase\.co\/storage/.test(src)&&!img.dataset.vaulted){
+      img.dataset.vaulted='1';
+      fetch(src).then(r=>r.blob()).then(b=>vaultPut(src,b)).catch(()=>{});
+    }
+  }
+},true);
+document.addEventListener('error',async e=>{
+  const img=e.target;
+  if(!img||img.tagName!=='IMG') return;
+  const src=img.getAttribute('src')||'';
+  if(!/supabase\.co\/storage/.test(src)||img.dataset.vaultTried) return;
+  img.dataset.vaultTried='1';
+  const b=await vaultGet(src);
+  if(b) img.src=URL.createObjectURL(b);
+},true);
+
+/* ---------- доводка: фото карточек идей тоже в Storage / сейф / бэкап ---------- */
+
+async function migrateMedia(){
+  if(!cloud.client){ toast('Сначала подключи облако',{icon:'cloud'}); return; }
+  const jobs=[];
+  state.messages.forEach(m=>{ if(isDataImg(m.image)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
+  state.topics.forEach(t=>{
+    const need=isDataImg(t.cover)||(Array.isArray(t.notes)&&t.notes.some(n=>isDataImg(n.image)));
+    if(need) jobs.push(()=>teaTopicRow(t).then(()=>dbUpdateTopic(t)));
+  });
+  if(!jobs.length){ toast('Все фото уже ссылкой или в Storage',{icon:'check'}); return; }
+  toast('Переношу фото в Storage: '+jobs.length+' шт…',{icon:'upload',dur:6000});
+  let done=0;
+  for(const j of jobs){ try{ await j(); done++; }catch(e){} }
+  persist(); renderHeader();
+  if(ui.view==='thread') renderList(); else if(ui.view==='gallery') renderGrid(); else if(ui.view==='board') renderIdeaCards();
+  toast('Перенесено: '+done+' из '+jobs.length,{icon:'check',dur:6000}); play('success');
+}
+async function fullBackup(){
+  toast('Собираю полный бэкап с фото…',{icon:'download',dur:6000});
+  const clone=JSON.parse(JSON.stringify({v:1,profiles:state.profiles,settings:state.settings,topics:state.topics,messages:state.messages}));
+  const toData=async src=>{
+    if(!src||src.startsWith('data:')||src.startsWith('art:')) return src;
+    let b=await vaultGet(src);
+    if(!b){ try{ b=await (await fetch(src)).blob(); }catch(e){ b=null; } }
+    if(!b) return src;
+    return await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(String(r.result)); r.onerror=()=>res(src); r.readAsDataURL(b); });
+  };
+  for(const m of clone.messages) if(m.image) m.image=await toData(m.image);
+  for(const t of clone.topics){
+    if(t.cover) t.cover=await toData(t.cover);
+    if(Array.isArray(t.notes)) for(const n of t.notes) if(n.image) n.image=await toData(n.image);
+  }
+  downloadBlob(new Blob([JSON.stringify(clone)],{type:'application/json'}),'tea-full-backup-'+new Date().toISOString().slice(0,10)+'.json');
+  toast('Полный бэкап скачан — внутри все фото',{icon:'check'}); play('success');
+}
+/* ---------- КАЛЕНДАРЬ НАШИХ ДНЕЙ ---------- */
+function calKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function calCounts(){
+  const map={};
+  state.messages.forEach(m=>{ const k=calKey(new Date(m.ts)); map[k]=(map[k]||0)+1; });
+  return map;
+}
+function calDayList(key){
+  const mm=state.messages.filter(m=>calKey(new Date(m.ts))===key).sort((a,b)=>a.ts-b.ts);
+  if(!mm.length) return '<div class="d-note">В этот день записей не было.</div>';
+  return '<div class="import-meta">'+esc(key)+' · сообщений: '+mm.length+'</div>'+mm.map(memCard).join('');
+}
+function openCalendar(y,m,selKey){
+  const now=new Date();
+  if(y==null){ y=now.getFullYear(); m=now.getMonth(); }
+  const counts=calCounts();
+  const first=new Date(y,m,1);
+  const off=(first.getDay()+6)%7;
+  const days=new Date(y,m+1,0).getDate();
+  const todayK=calKey(now);
+  let cells='';
+  for(let i=0;i<off;i++) cells+='<div class="cal-cell blank"></div>';
+  for(let d=1;d<=days;d++){
+    const k=calKey(new Date(y,m,d));
+    const n=counts[k]||0;
+    const lvl=n>=10?' l3':(n>=4?' l2':'');
+    cells+='<button class="cal-cell'+(n?' has'+lvl:'')+(k===todayK?' today':'')+(k===selKey?' sel':'')+'" data-action="cal-day" data-k="'+k+'" title="'+(n?('сообщений: '+n):'пусто')+'">'+d+(n?'<span class="dot"></span>':'')+'</button>';
+  }
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog wide" role="dialog" aria-modal="true">
+    <div class="dlg-head"><h3>${icon('calendar',18)} Календарь наших дней</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body thin-scroll">
+      <div class="cal-head">
+        <button class="icon-btn" data-cal-nav="-1" data-y="${y}" data-m="${m}" title="Предыдущий месяц">${icon('up',16)}</button>
+        <div class="cal-title">${first.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</div>
+        <button class="icon-btn" data-cal-nav="1" data-y="${y}" data-m="${m}" title="Следующий месяц">${icon('down',16)}</button>
+      </div>
+      <div class="cal-dows">${['пн','вт','ср','чт','пт','сб','вс'].map(d=>'<div class="cal-dow">'+d+'</div>').join('')}</div>
+      <div class="cal-grid">${cells}</div>
+      <div id="cal-out">${selKey?calDayList(selKey):'<div class="d-note">Нажми на день с точкой — покажу, что мы писали в тот день.</div>'}</div>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-soft" data-close>Закрыть</button></div>
+  </div></div>`;
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  root.querySelector('[data-scrim]').addEventListener('click',e=>{ if(e.target.hasAttribute('data-scrim')) closeModal(); });
+  root.querySelectorAll('[data-cal-nav]').forEach(b=>b.addEventListener('click',()=>{
+    const ny=+b.dataset.y, nm=+b.dataset.m + (+b.dataset.calNav);
+    const d=new Date(ny,nm,1); openCalendar(d.getFullYear(),d.getMonth());
+  }));
+}
+
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]'); if(!el) return;
+  const a=el.dataset.action;
+  if(a==='open-calendar') openCalendar();
+  else if(a==='cal-day'){
+    const k=el.dataset.k;
+    document.querySelectorAll('.cal-cell.sel').forEach(c=>c.classList.remove('sel'));
+    el.classList.add('sel');
+    const out=$('#cal-out'); if(out) out.innerHTML=calDayList(k);
+  }
+});
+/* ---------- КНИГА ВСЕГО АРХИВА ОДНИМ ФАЙЛОМ ---------- */
+async function bookImage(src){
+  if(!src) return '';
+  if(src.startsWith('data:')) return src;
+  if(src.startsWith('art:')) return 'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(ART[src.slice(4)]||'')));
+  let b=await vaultGet(src);
+  if(!b){ try{ b=await (await fetch(src)).blob(); }catch(e){ b=null; } }
+  if(!b) return '';
+  return await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(String(r.result)); r.onerror=()=>res(''); r.readAsDataURL(b); });
+}
+function bookText(raw){
+  let h=esc(String(raw||''));
+  h=h.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+     .replace(/~~([^~\n]+)~~/g,'<s>$1</s>')
+     .replace(/__([^_\n]+)__/g,'<u>$1</u>')
+     .replace(/\|\|([\s\S]+?)\|\|/g,'<span class="spo">$1</span>')
+     .replace(/\*([^*\n]+)\*/g,'<i>$1</i>');
+  return h.split(/\n{2,}/).map(p=>'<p>'+p.replace(/\n/g,'<br>')+'</p>').join('');
+}
+
+/* ---------- КНИГА АРХИВА: + тёмная тема ---------- */
+async function exportBook(){
+  toast('Собираю книгу архива…',{icon:'book',dur:8000});
+  const topics=[...state.topics].sort((a,b)=>(a.sort??0)-(b.sort??0));
+  const chapters=[];
+  for(const t of topics){
+    const mm=topicMsgs(t.id);
+    if(!mm.length) continue;
+    let body='';
+    for(const m of mm){
+      const p=P(m.author);
+      body+='<div class="who">'+esc(p.emoji)+' '+esc(p.name)+' · '+stamp(m.ts)+'</div>';
+      if(m.body) body+=bookText(m.body);
+      if(m.image && !isFileAtt(m.image)){
+        const src=await bookImage(m.image);
+        if(src) body+='<figure><img src="'+src+'" alt=""></figure>';
+      }
+    }
+    chapters.push({t:t,body:body,n:mm.length});
+  }
+  const total=state.messages.length;
+  const first=state.messages.length?new Date(Math.min(...state.messages.map(m=>m.ts))):new Date();
+  const last=state.messages.length?new Date(Math.max(...state.messages.map(m=>m.ts))):new Date();
+  const toc=chapters.map((c,i)=>'<li><a href="#ch'+i+'">'+esc(c.t.title)+'</a> <span class="cnt">'+c.n+'</span></li>').join('');
+  const chs=chapters.map((c,i)=>'<section class="ch" id="ch'+i+'"><h2>'+esc(c.t.title)+'</h2>'+(c.t.desc?'<p class="desc">'+esc(c.t.desc)+'</p>':'')+c.body+'</section>').join('');
+  const css=
+    ':root{--bg:#fdf9f3;--ink:#2b2118;--muted:#8a6d3b;--line:#e6d9c4;--accent:#b0562f;--paper:#ffffff}'+
+    '[data-theme="dark"]{--bg:#171310;--ink:#e8ddcf;--muted:#b39b78;--line:#3a322a;--accent:#e08a5e;--paper:#211b16}'+
+    'body{font-family:Georgia,"Times New Roman",serif;color:var(--ink);background:var(--bg);margin:0;padding:48px 20px;line-height:1.75}'+
+    '.wrap{max-width:42em;margin:0 auto}'+
+    '.cover{text-align:center;padding:60px 0 40px;border-bottom:3px double var(--accent);margin-bottom:40px}'+
+    '.cover h1{font-size:34px;margin:0 0 10px;letter-spacing:1px}'+
+    '.cover .sub{color:var(--muted);font-style:italic}'+
+    '.cover .meta{margin-top:18px;font-size:13px;color:var(--muted)}'+
+    '.toc{margin:0 0 50px;padding:20px 26px;background:var(--paper);border:1px solid var(--line);border-radius:12px}'+
+    '.toc h3{margin:0 0 10px;font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}'+
+    '.toc ol{margin:0;padding-left:20px}.toc li{margin:6px 0}'+
+    '.toc a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--accent)}'+
+    '.toc .cnt{color:var(--muted);font-size:12px}'+
+    '.ch{page-break-before:always;margin-bottom:60px}'+
+    '.ch h2{font-size:26px;border-bottom:1px solid var(--line);padding-bottom:8px;margin:0 0 6px}'+
+    '.ch .desc{color:var(--muted);font-style:italic;margin:0 0 20px}'+
+    '.ch p{margin:0 0 14px;text-align:justify}'+
+    '.ch p:first-of-type::first-letter{font-size:3.1em;float:left;line-height:.9;padding:4px 8px 0 0;color:var(--accent);font-weight:bold}'+
+    '.who{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:22px 0 6px}'+
+    'figure{margin:18px 0;text-align:center}figure img{max-width:100%;border-radius:10px;border:1px solid var(--line)}'+
+    '.spo{border-bottom:1px dotted var(--accent)}'+
+    '#th-btn{position:fixed;top:10px;right:10px;z-index:9;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:14px;font-family:inherit}'+
+    '@media print{#th-btn{display:none}body{background:#fff;color:#000}.toc{border:none}}';
+  const js=
+    '(function(){var t=localStorage.getItem("tea-book-theme");'+
+    'if(!t)t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";'+
+    'document.documentElement.setAttribute("data-theme",t);'+
+    'var b=document.getElementById("th-btn");function up(){b.textContent=document.documentElement.getAttribute("data-theme")==="dark"?"☀ светло":"☾ темно";}up();'+
+    'b.onclick=function(){var n=document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",n);localStorage.setItem("tea-book-theme",n);up();};})();';
+  const html='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Чай на двоих — книга</title><style>'+css+'</style></head><body><button id="th-btn" title="Переключить тему"></button><div class="wrap">'+
+    '<div class="cover"><h1>Чай на двоих</h1><div class="sub">'+esc(state.profiles.a.name)+' и '+esc(state.profiles.b.name)+'</div>'+
+    '<div class="meta">'+first.toLocaleDateString('ru-RU')+' — '+last.toLocaleDateString('ru-RU')+' · '+total+' сообщений · '+chapters.length+' глав</div></div>'+
+    '<nav class="toc"><h3>Оглавление</h3><ol>'+toc+'</ol></nav>'+chs+
+    '</div><script>'+js+'</script></body></html>';
+  downloadBlob(new Blob([html],{type:'text/html'}),'tea-book-'+new Date().toISOString().slice(0,10)+'.html');
+  toast('Книга скачана — тёмная тема внутри',{icon:'book',dur:6000}); play('success');
+}
+/* ---------- кнопка книги в ящике ---------- */
+function drawerBackupButtons(){
+  const d=$('#drawer'); if(!d) return;
+  const host=d.querySelector('.d-body')||d;
+  if(!document.getElementById('full-backup-btn')){
+    const r1=document.createElement('div'); r1.className='btn-row'; r1.style.marginTop='8px';
+    r1.innerHTML='<button class="btn btn-soft btn-sm" id="full-backup-btn">'+icon('download',14)+' Полный бэкап с фото</button>';
+    host.appendChild(r1);
+    r1.querySelector('#full-backup-btn').addEventListener('click',fullBackup);
+  }
+  if(!document.getElementById('book-btn')){
+    const r2=document.createElement('div'); r2.className='btn-row'; r2.style.marginTop='8px';
+    r2.innerHTML='<button class="btn btn-soft btn-sm" id="book-btn">'+icon('book',14)+' Книга всего архива (.html)</button>';
+    host.appendChild(r2);
+    r2.querySelector('#book-btn').addEventListener('click',exportBook);
+  }
+}
+const _renderDrawerBtns=renderDrawer;
+renderDrawer=function(){ _renderDrawerBtns(); drawerBackupButtons(); };
+
+/* ---------- ОДНА КНОПКА «ИНСТРУМЕНТЫ» ВМЕСТО ГИРЛЯНДЫ ---------- */
+Object.assign(IC,{
+  menu:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
+});
+const TOOLS_HIDE=['global-search','notify-toggle','install-app','open-help','open-memory','open-calendar','acct-menu'];
+function toolsMenu(anchor){
+  const items=[
+    {icon:'search',label:'Поиск по всему архиву · Ctrl+K',fn:openGlobalSearch},
+    {icon:prefs.notify?'bell':'bellOff',label:'Уведомления: '+(prefs.notify?'включены':'выключены'),fn:toggleNotify},
+    {icon:'clock',label:'Воспоминания: случайное / в этот день',fn:()=>openMemory('random')},
+    {icon:'calendar',label:'Календарь наших дней',fn:()=>openCalendar()},
+    {icon:'help',label:'Справка и горячие клавиши',fn:openHelp}
+  ];
+  if(!isStandalone()) items.push({icon:'install',label:'Установить как приложение',fn:installApp});
+  items.push({icon:'users',label:'Переключить вход: '+(acctActive()||'не выбран'),fn:()=>acctMenu(anchor)});
+  items.push({icon:'sliders',label:'Настройки, копии и синхронизация',fn:()=>{ const s=document.querySelector('#app-header [data-action="settings"]'); if(s) s.click(); }});
+  openMenu(anchor,items);
+}
+const _renderHeaderToolsMenu=renderHeader;
+renderHeader=function(){
+  _renderHeaderToolsMenu();
+  const h=$('#app-header'); if(!h) return;
+  TOOLS_HIDE.forEach(a=>{ const b=h.querySelector('.icon-btn[data-action="'+a+'"]'); if(b) b.remove(); });
+  const anchor=h.querySelector('.icon-btn[data-action="settings"]');
+  if(anchor&&!h.querySelector('[data-action="tools-menu"]')){
+    const b=document.createElement('button'); b.className='icon-btn'; b.dataset.action='tools-menu';
+    b.title='Инструменты'; b.innerHTML=icon('menu',19);
+    h.insertBefore(b,anchor);
+  }
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action="tools-menu"]'); if(!el) return;
+  toolsMenu(el);
+});
+/* ---------- НАСТОЯЩИЕ ПУШИ: Web Push ---------- */
+const VAPID_PUBLIC='BCYAXGZ7NIerdoZQOwM_2iex4OEjkKVfWupx52JTVcxdt87UPfvjBoXFLUoKCsRxTE3ud8PsifJbETAX3j78l_c';
+function urlB64ToUint8(s){
+  const pad='='.repeat((4-s.length%4)%4);
+  const b=atob(s.replace(/-/g,'+').replace(/_/g,'/'));
+  const u=new Uint8Array(b.length);
+  for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i);
+  return u;
+}
+async function pushSubscribe(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)){ toast('Браузер не умеет пуши',{icon:'bellOff'}); return false; }
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){ toast('Бразер не дал разрешение на уведомления',{icon:'bellOff'}); return false; }
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToUint8(VAPID_PUBLIC)});
+  const j=sub.toJSON();
+  if(cloud.client&&cloud.userEmail){
+    const {error}=await cloud.client.from('push_subs').upsert({endpoint:j.endpoint,owner:cloud.userEmail,p256dh:j.keys.p256dh,auth:j.keys.auth});
+    if(error){ cloudErr(error); return false; }
+  }
+  return true;
+}
+async function pushUnsubscribe(){
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const sub=await reg.pushManager.getSubscription();
+    if(sub){ const ep=sub.endpoint; await sub.unsubscribe(); if(cloud.client) await cloud.client.from('push_subs').delete().eq('endpoint',ep); }
+  }catch(e){}
+}
+async function sendPushNotify(title,body){
+  if(!cloud.client) return;
+  try{
+    const {data}=await cloud.client.from('push_subs').select('endpoint').eq('owner',cloud.userEmail);
+    const mine=(data||[]).map(r=>r.endpoint);
+    await cloud.client.functions.invoke('push-notify',{body:{title,body,tag:'tea4two',except:mine}});
+  }catch(e){}
+}
+const _toggleNotifyPush=toggleNotify;
+toggleNotify=async function(){
+  const before=prefs.notify;
+  await _toggleNotifyPush();
+  if(prefs.notify&&!before){ const ok=await pushSubscribe(); if(ok) toast('Пуши включены: уведомление придёт даже с закрытым приложением',{icon:'bell',dur:7000}); }
+  if(!prefs.notify&&before){ await pushUnsubscribe(); }
+};
+const _sendMessagePush=sendMessage;
+sendMessage=async function(){
+  const r=await _sendMessagePush();
+  const m=state.messages[state.messages.length-1];
+  if(m&&m.author===identity) sendPushNotify('Чай на двоих', P(identity).name+': '+oneLine(m.body||'[фото]',80));
+  return r;
+};

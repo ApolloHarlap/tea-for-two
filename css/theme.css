@@ -1,0 +1,40 @@
+/* ============ ПАЛИТРА: молочный чай / ночной какао ============ */
+:root{
+  --hh:64px;
+  --bg:#F4E9DC; --bg2:#EADBC8; --surface:#FFFBF5; --surface2:#F7EFE4; --overlay:#FFFDF9;
+  --scrim:rgba(58,38,24,.46); --headerbg:rgba(255,251,245,.82);
+  --ink:#38271F; --ink2:#7A6455; --ink3:#A98F7C;
+  --line:#E4D3BF; --line2:#D2BB9E;
+  --caramel:#B4652C; --caramel2:#8F4A1B; --caramel-soft:#F3E0CC;
+  --rose:#E23D7B; --rose-soft:#FBE3EC; --rose-ink:#C22762;
+  --teal:#0FA093; --teal-soft:#DCF2ED; --teal-ink:#0B7C72;
+  --amber:#E8930C; --amber-soft:#FCEFD7; --amber-ink:#A5650A;
+  --violet:#8B5CF6; --violet-soft:#EDE7FD; --violet-ink:#6D3FE0;
+  --blue:#2E7FD1; --blue-soft:#E1EDFA; --blue-ink:#1F62A8;
+  --green:#3E9B4F; --green-soft:#E2F2E4; --green-ink:#2E7A3D;
+  --red:#D64550; --red-soft:#FAE3E4; --red-ink:#B02F3A;
+  --shadow:0 10px 30px rgba(120,72,30,.13); --shadow-lg:0 22px 55px rgba(120,72,30,.2);
+  --grad-primary:linear-gradient(120deg,#B4652C,#E23D7B);
+  --grad-hero:linear-gradient(115deg,#F8E9D2 0%,#FBD9E4 48%,#D9EFEA 100%);
+  --aurora1:rgba(226,61,123,.16); --aurora2:rgba(15,160,147,.15); --aurora3:rgba(232,147,12,.17);
+  --grain-op:.05; --mark:#FCEFD7;
+}
+[data-theme="night"]{
+  --bg:#191014; --bg2:#221619; --surface:#251A1E; --surface2:#2E2026; --overlay:#2B1D23;
+  --scrim:rgba(8,4,7,.66); --headerbg:rgba(37,26,30,.82);
+  --ink:#F6E9DF; --ink2:#C9AFA4; --ink3:#8E7469;
+  --line:#3B2A30; --line2:#523B43;
+  --caramel:#E0955C; --caramel2:#F2B27E; --caramel-soft:#3A2A1E;
+  --rose:#FF5C97; --rose-soft:#3A1E2B; --rose-ink:#FF9CC0;
+  --teal:#2FD4C3; --teal-soft:#12332F; --teal-ink:#7FE8DC;
+  --amber:#FFB454; --amber-soft:#3A2B14; --amber-ink:#FFCB85;
+  --violet:#A78BFA; --violet-soft:#2B2140; --violet-ink:#C4B0FF;
+  --blue:#5EA8FF; --blue-soft:#16283E; --blue-ink:#93C5FF;
+  --green:#5BC46E; --green-soft:#17301C; --green-ink:#8FE09E;
+  --red:#FF6B74; --red-soft:#3B1A1E; --red-ink:#FF9AA1;
+  --shadow:0 12px 32px rgba(0,0,0,.4); --shadow-lg:0 24px 60px rgba(0,0,0,.55);
+  --grad-primary:linear-gradient(120deg,#E0955C,#FF5C97);
+  --grad-hero:linear-gradient(115deg,#2E2026 0%,#3A1E2B 48%,#12332F 100%);
+  --aurora1:rgba(255,92,151,.13); --aurora2:rgba(47,212,195,.11); --aurora3:rgba(255,180,84,.1);
+  --grain-op:.07; --mark:#3A2B14;
+}
