@@ -223,11 +223,12 @@ function flushOutbox(){
 function renderOfflineBadge(){
   const h=$('#app-header'); if(!h) return;
   let b=h.querySelector('.offline-chip');
-  const off=!navigator.onLine || outbox.length>0;
+  const off=cloudDown || !navigator.onLine || outbox.length>0;
   if(off){
     if(!b){ b=document.createElement('span'); b.className='offline-chip'; const sp=h.querySelector('.head-spacer'); h.insertBefore(b, sp?sp.nextSibling:h.firstChild); }
-    b.textContent = pollMode?'опрос 5с':(navigator.onLine?('в очереди: '+outbox.length):'офлайн');
-    b.title = pollMode?'Realtime не поднялся — опрос каждые 5 секунд':('Изменения сохраняются локально и уйдут в облако при связи');
+    b.classList.toggle('down',cloudDown);
+    b.textContent = cloudDown?'облако недоступно':(pollMode?'опрос 5с':(navigator.onLine?('в очереди: '+outbox.length):'офлайн'));
+    b.title = cloudDown?'Сеть обрывает соединения к облаку. Всё пишется локально и в очередь, выгрузится само при связи.':(pollMode?'Realtime не поднялся — опрос каждые 5 секунд':'Изменения сохраняются локально и уйдут в облако при связи');
   } else if(b) b.remove();
 }
 window.addEventListener('online',()=>{ renderOfflineBadge(); flushOutbox(); });
@@ -1604,3 +1605,105 @@ sendMessage=async function(){
   if(m&&m.author===identity) sendPushNotify('Чай на двоих', P(identity).name+': '+oneLine(m.body||'[фото]',80));
   return r;
 };
+/* ---------- watchdog: backoff, честный статус, авто-возврат ---------- */
+let cloudDown=false, wdTimer=null, wdProbing=false, wdWasDown=false, wdStep=0;
+const WD_STEPS=[5000,10000,20000,40000,60000];
+function wdStatus(){
+  const ss=$('#sync-status'); if(!ss) return;
+  ss.classList.toggle('on', !!cloud.subscribed && !cloudDown);
+  ss.textContent = cloudDown?'Облако недоступно в этой сети · всё локально и в очередь'
+    :(pollMode?'Облако · опрос каждые 5 сек'
+    :(cloud.subscribed?'Облако подключено · realtime работает':'Подключено · устанавливаем связь…'));
+}
+function wdDown(){
+  wdStep=Math.min(wdStep+1,WD_STEPS.length-1);
+  if(!cloudDown){
+    cloudDown=true; wdWasDown=true;
+    if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
+    renderOfflineBadge(); renderHeader(); wdStatus();
+    toast('Облако недоступно в этой сети — пишу локально, выгружу само при связи',{icon:'cloud',dur:6000});
+  }
+}
+function wdUp(){
+  wdStep=0;
+  if(cloudDown){
+    cloudDown=false;
+    if(pollMode && !pollTimer){ pollTimer=setInterval(pollTick,5000); }
+    else if(!cloud.subscribed && !pollMode){ pollMode=true; pollTimer=setInterval(pollTick,5000); renderHeader(); }
+    window.dispatchEvent(new Event('online'));
+    renderOfflineBadge(); renderHeader(); wdStatus();
+    if(wdWasDown){ wdWasDown=false; toast('Связь вернулась — очередь выгружается сама',{icon:'cloud'}); play('success'); }
+  }
+}
+function wdSchedule(){ clearTimeout(wdTimer); wdTimer=setTimeout(wdProbe, cloudDown?WD_STEPS[wdStep]:5000); }
+function wdProbe(){
+  if(!cloud.client || wdProbing){ wdSchedule(); return; }
+  wdProbing=true;
+  const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('wd timeout')),8000));
+  Promise.race([cloud.client.from('profiles').select('id').limit(1), timeout])
+    .then(r=>{ if(r.error) throw r.error; wdUp(); })
+    .catch(()=>wdDown())
+    .finally(()=>{ wdProbing=false; wdSchedule(); });
+}
+wdSchedule();
+/* ---------- тонкая шапка полотна: dropdown справа (v3) ---------- */
+function rcIsMobile(){ return window.matchMedia('(max-width:760px)').matches; }
+function rcFindBar(){
+  const plus = Array.from(document.querySelectorAll('button')).find(b=>/A\s*\+/.test(b.textContent||''));
+  if(!plus) return null;
+  let bar = plus.parentElement, guard = 0;
+  while(bar && bar.parentElement && guard < 6 && !/Печать|переписк/i.test(bar.textContent||'')){ bar = bar.parentElement; guard++; }
+  return bar;
+}
+function rcRestore(){
+  document.querySelectorAll('[data-rc]').forEach(bar=>{
+    const dd=bar.querySelector('.rc-dropdown'), more=bar.querySelector('.rc-more');
+    if(dd){ while(dd.firstElementChild) bar.appendChild(dd.firstElementChild); dd.remove(); }
+    if(more) more.remove();
+    delete bar.dataset.rc;
+  });
+  document.removeEventListener('click', rcCloseOutside);
+}
+function rcCloseOutside(e){
+  document.querySelectorAll('.rc-dropdown').forEach(dd=>{
+    const m=dd.previousElementSibling;
+    if(m && !m.contains(e.target) && !dd.contains(e.target)) dd.hidden=true;
+  });
+}
+function rcBuild(){
+  if(!rcIsMobile()){ rcRestore(); return; }
+  const bar = rcFindBar(); if(!bar || bar.dataset.rc) return;
+  bar.dataset.rc='1';
+  bar.style.position='relative';
+  const keep = new Set();
+  // оставляем: кнопку назад (<), название темы, A-/18/A+
+  Array.from(bar.querySelectorAll('button,span,h1,h2,h3,div')).forEach(el=>{
+    const t=(el.textContent||'').trim();
+    if(el.tagName==='BUTTON' && /^(A\s*−|A\s*-|−|-|\+|A\s*\+|\d+|<|←|‹)$/.test(t)) keep.add(el);
+    if(el.tagName==='BUTTON' && /Переоткрыть|Закрыть.*архив/.test(t)) keep.add(el); // статус-кнопка рядом с названием
+    if(el.matches('h1,h2,h3,[class*="title"]') && /Пираты|Гарри|Кингдом|Ведьмы|中文角|Коко|Квартира|Питерские|ATEEZ/i.test(t)) keep.add(el);
+  });
+  const more = document.createElement('button');
+  more.type='button'; more.className='btn btn-soft rc-more'; more.textContent='⋯';
+  const dd = document.createElement('div'); dd.className='rc-dropdown'; dd.hidden=true;
+  bar.appendChild(more); bar.appendChild(dd);
+  Array.from(bar.children).forEach(ch=>{
+    if(ch===dd||ch===more||keep.has(ch)) return;
+    if(ch.matches('button,select,a') || ch.querySelector('button,select,a')) dd.appendChild(ch);
+  });
+  more.addEventListener('click',e=>{ e.stopPropagation(); dd.hidden=!dd.hidden; });
+  document.addEventListener('click', rcCloseOutside);
+}
+setInterval(()=>{ const bar=rcFindBar(); if(rcIsMobile() && bar) rcBuild(); else rcRestore(); }, 900);
+window.addEventListener('resize', ()=>{ const bar=rcFindBar(); if(rcIsMobile() && bar) rcBuild(); else rcRestore(); });
+/* ---------- страховка: «Обновить из облака» не роняет неотправленное ---------- */
+document.addEventListener('click', e=>{
+  const b = e.target && e.target.closest ? e.target.closest('button') : null;
+  if(!b || !/Обновить из облака/.test(b.textContent||'')) return;
+  if(!window.outbox || !outbox.length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const push = Array.from(document.querySelectorAll('button')).find(x=>/Отправить локальное в облако/.test(x.textContent||''));
+  toast('Сначала выгружаю очередь ('+outbox.length+'), потом обновлю…',{icon:'cloud',dur:5000});
+  if(push) push.click();
+  setTimeout(()=>b.click(), 1200);
+}, true);
