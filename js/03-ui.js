@@ -1261,6 +1261,7 @@ function renderDrawer(){
           <button class="btn btn-primary" id="full-backup">${icon('download',16)} Полный бэкап с фото (.json)</button>
           <button class="btn btn-soft" id="exp-all">${icon('download',16)} Быстрый экспорт (.json)</button>
           <button class="btn btn-soft" id="imp-all">${icon('upload',16)} Импорт архива из файла</button>
+          <button class="btn btn-soft" id="imp-topic">${icon('upload',16)} Импорт темы из JSON (ВК-архив)</button>
           <button class="btn btn-danger" id="wipe">${icon('trash',16)} Стереть всё…</button>
         </div>
         <div class="d-note">Полный бэкап — один файл со всем архивом: темы, сообщения, картинки, карточки идей, канон. Уноси на внешний диск, восстанавливай на любом устройстве. Быстрый экспорт — то же самое, но без подсказки про диск.</div>
@@ -1301,6 +1302,7 @@ function renderDrawer(){
   $('#full-backup').addEventListener('click', fullBackup);
   $('#exp-all').addEventListener('click', exportAll);
   $('#imp-all').addEventListener('click', importAllFile);
+  $('#imp-topic').addEventListener('click', importTopicFile);
   $('#wipe').addEventListener('click', wipeAll);
   const nbon=$('#nb-on'); if(nbon)nbon.addEventListener('click',()=>{const n=nightlyCfg();n.enabled=!n.enabled;persist();renderDrawer();});
   const nbdl=$('#nb-dl'); if(nbdl)nbdl.addEventListener('click',()=>{const n=nightlyCfg();n.download=!n.download;persist();renderDrawer();});
@@ -1320,4 +1322,71 @@ function toggleSound(){
   persist(); renderHeader();
   if(state.settings.sound){ audioUnlock(); play('ui'); }
   toast(state.settings.sound?'Звук включён':'Звук выключен',{icon:state.settings.sound?'vol':'volx'});
+}
+/* ---------- импорт одной/нескольких тем из JSON (ВК-архив) ---------- */
+function impUid(){ return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('t'+Date.now()+Math.random().toString(16).slice(2)); }
+function normTopicImport(data){
+  let items=[];
+  if(Array.isArray(data)) items=data.map(x=>({topic:x.topic||x, messages:x.messages||[]}));
+  else if(data && Array.isArray(data.topics)) items=data.topics.map(t=>({topic:t, messages:(data.messages||[]).filter(m=>m.topic_id===t.id||m.topicId===t.id)}));
+  else if(data && data.topic) items=[{topic:data.topic, messages:data.messages||[]}];
+  else if(data && (data.title||data.name)) items=[{topic:data, messages:data.messages||[]}];
+  return items.filter(it=>it.topic && (it.topic.title||it.topic.name));
+}
+function applyTopicImport(items, authorId, stage){
+  let addedT=0, addedM=0; const newTopics=[], newMsgs=[];
+  items.forEach(it=>{
+    const t=Object.assign({}, it.topic);
+    if(!t.id || topicById(t.id)) t.id=impUid();
+    t.title=t.title||t.name||'Без названия';
+    t.description=t.description||'';
+    t.cover=t.cover||'';
+    t.sort=(state.topics.length? Math.max.apply(null,state.topics.map(x=>x.sort||0))+1 : 0);
+    t.status=t.status||'active';
+    t.stage=stage||t.stage||'fic';
+    t.notes=t.notes||[]; t.chapters=t.chapters||[]; t.pins=t.pins||{};
+    t.canon=t.canon||{cast:[],rules:[],violations:[]};
+    state.topics.push(t); newTopics.push(t); addedT++;
+    let ts=Date.now()-((it.messages||[]).length*1000);
+    (it.messages||[]).forEach(m=>{
+      const body=(m.vkAuthor? m.vkAuthor+': ':'')+(m.body||m.text||'');
+      const msg={ id:impUid(), topic_id:t.id, author:authorId, body:body, image:m.image||'', ts:(m.ts||(ts+=1000)), edited_at:null, reactions:{}, reply_to:null };
+      state.messages.push(msg); newMsgs.push(msg); addedM++;
+    });
+  });
+  persist(); renderGrid(); renderHeader();
+  toast('Импортировано: '+addedT+' тем, '+addedM+' сообщений',{icon:'upload',dur:6000}); play('success');
+  if(cloud.client && cloud.subscribed){
+    const trows=newTopics.map(t=>({id:t.id,title:t.title,description:t.description,cover:t.cover,sort:t.sort,status:t.status,closed_at:t.closed_at||null,chapters:t.chapters,pins:t.pins,notes:t.notes,stage:t.stage,canon:t.canon}));
+    const mrows=newMsgs.map(m=>({id:m.id,topic_id:m.topic_id,author:m.author,body:m.body,image:m.image,ts:m.ts,edited_at:m.edited_at,reactions:m.reactions,reply_to:m.reply_to}));
+    cloud.client.from('topics').insert(trows)
+      .then(r=>{ if(r.error) throw r.error; return cloud.client.from('messages').insert(mrows); })
+      .then(()=>toast('Темы ушли в облако',{icon:'cloud'}))
+      .catch(()=>toast('Облако не приняло — темы локально, выгрузи кнопкой «Отправить локальное в облако»',{icon:'cloud',dur:7000}));
+  }
+}
+function importTopicFile(){
+  pickFile('.json,application/json', f=>{
+    const rd=new FileReader();
+    rd.onload=()=>{
+      let data; try{ data=JSON.parse(rd.result); }catch(e){ toast('Файл не похож на JSON.',{icon:'x'}); play('error'); return; }
+      const items=normTopicImport(data);
+      if(!items.length){ toast('В файле нет тем для импорта.',{icon:'x'}); play('error'); return; }
+      const totalM=items.reduce((s,it)=>s+(it.messages||[]).length,0);
+      const profOpts=Object.entries(state.profiles).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.emoji||'')+' '+esc(p.name)+'</option>').join('');
+      const root=$('#modal-root');
+      root.innerHTML='<div class="scrim" data-scrim><div class="dialog wide"><div class="dlg-head"><h3>'+icon('upload',18)+' Импорт темы из JSON</h3><button class="icon-btn" data-close>'+icon('x',18)+'</button></div>'
+        +'<div class="dlg-body">'
+        +'<div class="import-meta"><div><b>Файл:</b> '+esc(f.name)+'</div><div><b>Тем:</b> '+items.length+'</div><div><b>Сообщений:</b> '+totalM+'</div></div>'
+        +'<label class="imp-field">От чьего имени сообщения<select id="imp-author">'+profOpts+'</select></label>'
+        +'<label class="imp-field">Этап темы<select id="imp-stage"><option value="fic">Текст (архив)</option><option value="idea">Идея</option></select></label>'
+        +'<div class="d-note">Существующие темы не трогаются. Новые добавятся в галерею.</div>'
+        +'</div>'
+        +'<div class="dlg-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="imp-go">'+icon('upload',14)+' Импортировать</button></div></div></div>';
+      root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+      root.querySelector('[data-scrim]').addEventListener('click',e=>{ if(e.target.hasAttribute('data-scrim')) closeModal(); });
+      $('#imp-go').addEventListener('click',()=>{ const a=$('#imp-author').value, s=$('#imp-stage').value; closeModal(); applyTopicImport(items,a,s); });
+    };
+    rd.readAsText(f);
+  });
 }
