@@ -169,3 +169,13 @@
 .cal-cell.today{outline:2px solid var(--rose);outline-offset:1px}
 .cal-cell.sel{border-color:var(--rose);background:var(--rose-soft,#fff0f3)}
 #cal-out{margin-top:12px}
+/* ---------- watchdog: честный статус недоступного облака ---------- */
+.offline-chip.down{background:rgba(255,176,32,.16);color:#FFB020;border:1px solid rgba(255,176,32,.45)}
+/* ---------- импорт одной темы: поля выбора ---------- */
+.imp-field{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:13px;font-weight:700;color:var(--ink2)}
+.imp-field select{background:var(--surface2);border:1px solid var(--line2);color:var(--ink);border-radius:10px;padding:10px;font:inherit}
+/* ---------- тонкая шапка полотна: dropdown справа ---------- */
+.rc-more{margin-left:auto;padding:6px 10px;font-size:18px;line-height:1}
+.rc-dropdown{position:absolute;top:100%;right:8px;margin-top:6px;min-width:220px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);padding:6px;display:flex;flex-direction:column;gap:4px;z-index:100}
+.rc-dropdown[hidden]{display:none}
+.rc-dropdown .btn{width:100%;justify-content:flex-start;text-align:left;padding:10px 12px;font-size:14px}
