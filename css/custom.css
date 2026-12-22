@@ -179,3 +179,20 @@
 .rc-dropdown{position:absolute;top:100%;right:8px;margin-top:6px;min-width:220px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);padding:6px;display:flex;flex-direction:column;gap:4px;z-index:100}
 .rc-dropdown[hidden]{display:none}
 .rc-dropdown .btn{width:100%;justify-content:flex-start;text-align:left;padding:10px 12px;font-size:14px}
+/* ---------- тонкая шапка: убираем лишний отступ ---------- */
+@media (max-width:760px){
+  #main>.thread-top{margin-top:0!important;padding-top:8px!important}
+  .rc-dropdown{top:100%}
+}
+/* ---------- полотно: режим чтения ---------- */
+.reader-top{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.reader-title{flex:1;font-weight:700;font-size:16px;text-align:left;background:none;border:none;color:var(--ink)}
+.reader-controls{display:flex;align-items:center;gap:8px}
+.reader-body{max-width:680px;margin:0 auto;padding:32px 20px}
+.reader-header{text-align:center;margin-bottom:40px}
+.reader-header h1{font-size:32px;margin:0 0 12px}
+.reader-meta{color:var(--ink2);font-size:14px;margin-bottom:20px}
+.reader-content{font-size:var(--reader-font,18px);line-height:1.7}
+.rp{margin-bottom:24px}
+.rp-who{font-size:13px;font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:1px}
+.rp-text{white-space:pre-wrap}
