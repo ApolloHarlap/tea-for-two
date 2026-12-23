@@ -980,18 +980,20 @@ function importAllFile(){
   });
 }
 function applyImport(data, mode){
+  let addT=[], addM=[];
   if(mode==='replace'){
+    addT=data.topics; addM=data.messages;
     state.topics = data.topics; state.messages = data.messages;
     if(data.profiles) state.profiles = data.profiles;
   } else {
     const tIds = new Set(state.topics.map(t=>t.id));
-    data.topics.forEach(t=>{ if(!tIds.has(t.id)) state.topics.push(t); });
+    data.topics.forEach(t=>{ if(!tIds.has(t.id)){ state.topics.push(t); addT.push(t); } });
     const mIds = new Set(state.messages.map(m=>m.id));
-    data.messages.forEach(m=>{ if(!mIds.has(m.id)) state.messages.push(m); });
+    data.messages.forEach(m=>{ if(!mIds.has(m.id)){ state.messages.push(m); addM.push(m); } });
   }
   state.topics.forEach((t,i)=>{ if(t.sort==null) t.sort=i; });
   persist();
-  if(cloud.client){ dbUpsertProfiles(); dbUpsertTopics(state.topics); dbInsertMsgs(state.messages); }
+  if(cloud.client){ dbUpsertProfiles(); if(addT.length) dbUpsertTopics(addT); if(addM.length) dbInsertMsgs(addM); }
   if(ui.view==='thread' && !topicById(ui.topicId)) goGallery(); else if(ui.view==='thread') renderThread(); else renderGallery();
   toast(`Импортировано: ${data.topics.length} тем, ${data.messages.length} сообщений`,{icon:'check'}); play('success');
 }
@@ -1339,10 +1341,12 @@ function applyTopicImport(items, authorId, stage){
     const t=Object.assign({}, it.topic);
     if(!t.id || topicById(t.id)) t.id=impUid();
     t.title=t.title||t.name||'Без названия';
-    t.description=t.description||'';
-    t.cover=t.cover||'';
+    t.desc=t.desc||t.description||''; delete t.description;
+    t.cover=t.cover||'art:tea';
     t.sort=(state.topics.length? Math.max.apply(null,state.topics.map(x=>x.sort||0))+1 : 0);
     t.status=t.status||'active';
+    t.closedAt=t.closedAt||t.closed_at||null; delete t.closed_at;
+    t.createdAt=t.createdAt||Date.now();
     t.stage=stage||t.stage||'fic';
     t.notes=t.notes||[]; t.chapters=t.chapters||[]; t.pins=t.pins||{};
     t.canon=t.canon||{cast:[],rules:[],violations:[]};
@@ -1350,20 +1354,13 @@ function applyTopicImport(items, authorId, stage){
     let ts=Date.now()-((it.messages||[]).length*1000);
     (it.messages||[]).forEach(m=>{
       const body=(m.vkAuthor? m.vkAuthor+': ':'')+(m.body||m.text||'');
-      const msg={ id:impUid(), topic_id:t.id, author:authorId, body:body, image:m.image||'', ts:(m.ts||(ts+=1000)), edited_at:null, reactions:{}, reply_to:null };
+      const msg={ id:impUid(), topicId:t.id, author:authorId, body:body, image:m.image||'', ts:(m.ts||(ts+=1000)), editedAt:null, reactions:{}, replyTo:null };
       state.messages.push(msg); newMsgs.push(msg); addedM++;
     });
   });
   persist(); renderGrid(); renderHeader();
   toast('Импортировано: '+addedT+' тем, '+addedM+' сообщений',{icon:'upload',dur:6000}); play('success');
-  if(cloud.client && cloud.subscribed){
-    const trows=newTopics.map(t=>({id:t.id,title:t.title,description:t.description,cover:t.cover,sort:t.sort,status:t.status,closed_at:t.closed_at||null,chapters:t.chapters,pins:t.pins,notes:t.notes,stage:t.stage,canon:t.canon}));
-    const mrows=newMsgs.map(m=>({id:m.id,topic_id:m.topic_id,author:m.author,body:m.body,image:m.image,ts:m.ts,edited_at:m.edited_at,reactions:m.reactions,reply_to:m.reply_to}));
-    cloud.client.from('topics').insert(trows)
-      .then(r=>{ if(r.error) throw r.error; return cloud.client.from('messages').insert(mrows); })
-      .then(()=>toast('Темы ушли в облако',{icon:'cloud'}))
-      .catch(()=>toast('Облако не приняло — темы локально, выгрузи кнопкой «Отправить локальное в облако»',{icon:'cloud',dur:7000}));
-  }
+  if(cloud.client){ dbUpsertTopics(newTopics); dbInsertMsgs(newMsgs); }
 }
 function importTopicFile(){
   pickFile('.json,application/json', f=>{
