@@ -184,3 +184,10 @@
   #main>.thread-top{margin-top:0!important;padding-top:8px!important}
   .rc-dropdown{top:100%}
 }
+/* ---------- полотно на телефоне: липкая шапка и одна строка ---------- */
+body{overflow-x:clip}
+@media (max-width:760px){
+  .thread-top{flex-wrap:nowrap}
+  .thread-title{min-width:0;flex:1 1 auto}
+  .rc-more{flex:none;margin-left:6px}
+}
