@@ -1791,3 +1791,76 @@ async function teaTopicRow(t){
   }
   return t;
 }
+/* ---------- СЕЙФ ЗАМЕТОК: ничего с бордов не пропадает ---------- */
+let NV={}, nvReady=false, nvSaveT=null, nvToastT=0;
+const NV_KEY='nv:all';
+function nvSave(){ clearTimeout(nvSaveT); nvSaveT=setTimeout(()=>{ try{ vaultPut(NV_KEY, new Blob([JSON.stringify(NV)],{type:'application/json'})); }catch(e){} },400); }
+function nvEntry(tid){ if(!NV[tid]) NV[tid]={notes:[],canon:{cast:[],rules:[],violations:[]},chapters:[],tomb:{n:[],r:[],c:[],h:[]}}; return NV[tid]; }
+function nvTomb(t){
+  const e=nvEntry(t.id); const ct=(t.canon&&t.canon.__tomb)||{};
+  return { n:[...new Set([...e.tomb.n,...(ct.n||[])])], r:[...new Set([...e.tomb.r,...(ct.r||[])])],
+           c:[...new Set([...e.tomb.c,...(ct.c||[])])], h:[...new Set([...e.tomb.h,...(ct.h||[])])] };
+}
+function nvUnionById(dst, src){ const m=new Map(); (dst||[]).forEach(x=>m.set(x.id,x)); (src||[]).forEach(x=>m.set(x.id,x)); return Array.from(m.values()); }
+function nvLearn(){
+  state.topics.forEach(t=>{
+    const e=nvEntry(t.id);
+    e.notes=nvUnionById(e.notes, t.notes||[]);
+    e.chapters=nvUnionById(e.chapters, t.chapters||[]);
+    const c=t.canon||{};
+    e.canon.cast=nvUnionById(e.canon.cast, c.cast||[]);
+    e.canon.rules=nvUnionById(e.canon.rules, c.rules||[]);
+    e.canon.violations=nvUnionById(e.canon.violations, c.violations||[]);
+    const tb=nvTomb(t); e.tomb=tb;
+    t.canon=t.canon||{}; t.canon.__tomb=tb;
+  });
+  nvSave();
+}
+function nvGuard(){
+  if(!nvReady) return;
+  let restored=0;
+  state.topics.forEach(t=>{
+    const e=NV[t.id]; if(!e) return;
+    const tb=nvTomb(t);
+    t.notes=t.notes||[]; t.chapters=t.chapters||[]; t.canon=t.canon||{};
+    const have=new Set(t.notes.map(x=>x.id));
+    e.notes.forEach(n=>{ if(!have.has(n.id)&&!tb.n.includes(n.id)){ t.notes.push(JSON.parse(JSON.stringify(n))); restored++; } });
+    const hc=new Set(t.chapters.map(x=>x.id));
+    e.chapters.forEach(c=>{ if(!hc.has(c.id)&&!tb.h.includes(c.id)){ t.chapters.push(JSON.parse(JSON.stringify(c))); restored++; } });
+    [['cast','c'],['rules','r'],['violations','v']].forEach(([k,b])=>{
+      t.canon[k]=t.canon[k]||[];
+      const hs=new Set(t.canon[k].map(x=>x.id));
+      (e.canon[k]||[]).forEach(x=>{ if(!hs.has(x.id)&&!tb[b==='v'?'r':b].includes(x.id)){ t.canon[k].push(JSON.parse(JSON.stringify(x))); restored++; } });
+    });
+  });
+  if(restored){
+    persist();
+    state.topics.forEach(t=>dbUpdateTopic(t));
+    if(Date.now()-nvToastT>15000){ nvToastT=Date.now(); toast('Сейф вернул '+restored+' записей на борды — ничего не потеряно',{icon:'shield',dur:6000}); }
+    if(ui.view==='board') renderIdeaCards();
+  }
+}
+// учим сейф на каждой пользовательской записи
+['dbUpdateTopic','dbUpsertTopics'].forEach(name=>{
+  const orig=window[name]; if(typeof orig!=='function') return;
+  window[name]=function(){ const r=orig.apply(this,arguments); try{ nvLearn(); }catch(e){} return r; };
+});
+// явные удаления запоминаем как «удалено сознательно», чтобы сейф не воскрешал
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-action="note-del"],[data-action="canon-rule-del"],[data-action="canon-cast-del"],[data-action="chap-del"]');
+  if(!b) return;
+  const t=topicById(ui.topicId); if(!t) return;
+  const id=b.dataset.id; const bucket={'note-del':'n','canon-rule-del':'r','canon-cast-del':'c','chap-del':'h'}[b.dataset.action];
+  const e2=nvEntry(t.id); e2.tomb[bucket].push(id);
+  e2.notes=e2.notes.filter(x=>x.id!==id); e2.chapters=e2.chapters.filter(x=>x.id!==id);
+  e2.canon.rules=e2.canon.rules.filter(x=>x.id!==id); e2.canon.cast=e2.canon.cast.filter(x=>x.id!==id);
+  t.canon=t.canon||{}; t.canon.__tomb=nvTomb(t);
+  nvSave();
+},true);
+// защита перед каждой отрисовкой + фоновый дозор
+['renderIdeaCards','renderGrid','renderThread','renderList'].forEach(name=>{
+  const orig=window[name]; if(typeof orig!=='function') return;
+  window[name]=function(){ try{ nvGuard(); }catch(e){} return orig.apply(this,arguments); };
+});
+setInterval(()=>{ try{ nvGuard(); }catch(e){} },2500);
+vaultGet(NV_KEY).then(b=>{ if(b){ try{ return b.text().then(s=>{ NV=JSON.parse(s)||{}; }); }catch(e){} } }).then(()=>{ nvReady=true; nvLearn(); nvGuard(); }).catch(()=>{ nvReady=true; });
