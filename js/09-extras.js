@@ -245,18 +245,6 @@ document.addEventListener('click',e=>{
   else if(a==='view-apply') applyView(+el.dataset.i);
   else if(a==='view-del') delView(+el.dataset.i);
   else if(a==='gs-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id); setTimeout(()=>jumpToMsg(mid),300); }
-  else if(a==='stage-toggle'){
-    const t=topicById(ui.topicId); if(!t) return;
-    if(t.status==='archived') reopenTopic(t.id); else closeTopic(t.id);
-  }
-  else if(a==='reopen-topic'){
-    const id=el.dataset.id || ui.topicId;
-    if(id) reopenTopic(id);
-  }
-  else if(a==='close-topic'){
-    const id=el.dataset.id || ui.topicId;
-    if(id) closeTopic(id);
-  }
   });
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); openGlobalSearch(); }
@@ -1717,63 +1705,6 @@ document.addEventListener('click', e=>{
   if(push) push.click();
   setTimeout(()=>b.click(), 1200);
 }, true);
-/* ---------- архив: stage синкается в облако ---------- */
-(function(){
-  const origPersist = window.persist;
-  window.persist = function(){
-    if(origPersist) origPersist.apply(this, arguments);
-    if(!cloud.client || !cloud.subscribed) return;
-    const rows = state.topics.map(t=>({
-      id:t.id, title:t.title, description:t.description, cover:t.cover,
-      sort:t.sort, status:t.status||'active', closed_at:t.closed_at||null,
-      chapters:t.chapters||[], pins:t.pins||{}, notes:t.notes||[],
-      stage:t.stage||'idea', canon:t.canon||{cast:[],rules:[],violations:[]}
-    }));
-    cloud.client.from('topics').upsert(rows, {onConflict:'id'}).then(r=>{
-      if(r.error) console.warn('stage sync failed', r.error);
-    });
-  };
-})();
-/* ---------- архив: закрыть/переоткрыть тему ---------- */
-function closeTopic(id){
-  const t = topicById(id); if(!t) return;
-  t.status = 'archived';
-  t.stage = 'fic';
-  t.closed_at = Date.now();
-  persist();
-  if(cloud.client && cloud.subscribed){
-    cloud.client.from('topics').update({status:'archived',stage:'fic',closed_at:t.closed_at}).eq('id',id)
-      .then(r=>{ if(r.error) console.warn('archive sync failed',r.error); });
-  }
-  if(ui.view==='thread' && ui.topicId===id){
-    ui.reader = true;
-    renderThread();
-  } else {
-    renderGrid();
-  }
-  toast('Тема закрыта и отправлена в архив',{icon:'book'});
-  play('success');
-}
-
-function reopenTopic(id){
-  const t = topicById(id); if(!t) return;
-  t.status = 'active';
-  t.stage = t.stage || 'idea';
-  t.closed_at = null;
-  persist();
-  if(cloud.client && cloud.subscribed){
-    cloud.client.from('topics').update({status:'active',stage:t.stage,closed_at:null}).eq('id',id)
-      .then(r=>{ if(r.error) console.warn('reopen sync failed',r.error); });
-  }
-  if(ui.view==='thread' && ui.topicId===id){
-    ui.reader = false;
-    renderThread();
-  } else {
-    renderGrid();
-  }
-  toast('Тема возвращена в работу',{icon:'unlock'});
-  play('success');
-}
 /* ---------- фото тем в Storage ---------- */
 async function teaTopicRow(t){
   if(!cloud.client) return t;
@@ -1864,3 +1795,4 @@ document.addEventListener('click',e=>{
 });
 setInterval(()=>{ try{ nvGuard(); }catch(e){} },2500);
 vaultGet(NV_KEY).then(b=>{ if(b){ try{ return b.text().then(s=>{ NV=JSON.parse(s)||{}; }); }catch(e){} } }).then(()=>{ nvReady=true; nvLearn(); nvGuard(); }).catch(()=>{ nvReady=true; });
+
