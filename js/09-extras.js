@@ -817,13 +817,19 @@ function mountJumpNav(){
   // --- переадресация поворота экрана ---
   window.addEventListener('resize',debounce(()=>{ place(saved.x,saved.y); },120));
 }
-/* ---------- закладка чтения: локально, у каждой своя ---------- */
+/* ---------- закладка чтения: локально, у каждой своя, с точностью до абзаца ---------- */
 function readPosNow(){
   const tid=ui.topicId; if(!tid||ui.view!=='thread') return;
   const sel=ui.reader?'.rp[data-id]':'.msg[data-id]';
-  let cur=null;
-  document.querySelectorAll(sel).forEach(el=>{ if(el.getBoundingClientRect().top<160) cur=el.dataset.id; });
-  prefs.readPos[tid]={msg:cur,y:Math.round(scrollY),view:ui.reader?'reader':'thread',ts:Date.now()};
+  let cur=null, offset=0;
+  document.querySelectorAll(sel).forEach(el=>{
+    const rect=el.getBoundingClientRect();
+    if(rect.top<160){
+      cur=el.dataset.id;
+      offset=Math.max(0, rect.top);
+    }
+  });
+  prefs.readPos[tid]={msg:cur, offset, y:Math.round(scrollY), view:ui.reader?'reader':'thread', ts:Date.now()};
   LS.set(K.prefs,prefs);
 }
 const readPosSave=debounce(readPosNow,400);
@@ -835,8 +841,13 @@ function readPosRestore(t){
   if(wantReader!==!!ui.reader) return false;
   requestAnimationFrame(()=>{
     const el=document.querySelector((wantReader?'.rp[data-id="':'.msg[data-id="')+rp.msg+'"]');
-    if(el) el.scrollIntoView({block:'start'});
-    else window.scrollTo(0,rp.y||0);
+    if(el){
+      const rect=el.getBoundingClientRect();
+      const target=scrollY+rect.top+(rp.offset||0);
+      window.scrollTo(0, target);
+    } else {
+      window.scrollTo(0,rp.y||0);
+    }
   });
   return true;
 }
