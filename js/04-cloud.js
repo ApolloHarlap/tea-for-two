@@ -321,18 +321,3 @@ function disconnectCloud(){
   toast('Облако отключено — архив остался в этом браузере',{icon:'cloud'});
 }
 if(!prefs.readPos) prefs.readPos={};
-/* ---------- merge: входящий снимок не затирает локальные коллекции ---------- */
-fromTopic = (function(orig){
-  return function(r){
-    const t = orig(r);
-    const ex = topicById(t.id);
-    if(!ex) return t;
-    const byId = (a,b)=>{ const m=new Map(); (a||[]).forEach(x=>m.set(x.id,x)); (b||[]).forEach(x=>m.set(x.id,x)); return Array.from(m.values()); };
-    t.notes = byId(ex.notes, t.notes);
-    t.chapters = byId(ex.chapters, t.chapters);
-    const c1 = ex.canon||{}, c2 = t.canon||{};
-    t.canon = { cast: byId(c1.cast,c2.cast), rules: byId(c1.rules,c2.rules), violations: byId(c1.violations,c2.violations) };
-    t.pins = Object.assign({}, ex.pins, t.pins);
-    return t;
-  };
-})(fromTopic);
