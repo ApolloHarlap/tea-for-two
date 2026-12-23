@@ -1662,6 +1662,7 @@ function rcRestore(){
     const dd=bar.querySelector('.rc-dropdown'), more=bar.querySelector('.rc-more');
     if(dd){ while(dd.firstElementChild) bar.appendChild(dd.firstElementChild); dd.remove(); }
     if(more) more.remove();
+    bar.style.position='';
     delete bar.dataset.rc;
   });
   document.removeEventListener('click', rcCloseOutside);
@@ -1676,7 +1677,7 @@ function rcBuild(){
   if(!rcIsMobile()){ rcRestore(); return; }
   const bar = rcFindBar(); if(!bar || bar.dataset.rc) return;
   bar.dataset.rc='1';
-  bar.style.position='relative';
+  bar.style.position='';
   const keep = new Set();
   // в шапке читаем: назад, название, размер шрифта + число
   bar.querySelectorAll('[data-action="back"],[data-action="topic-sheet"],[data-action="reader-size"]').forEach(el=>keep.add(el));
