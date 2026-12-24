@@ -817,37 +817,56 @@ function mountJumpNav(){
   // --- переадресация поворота экрана ---
   window.addEventListener('resize',debounce(()=>{ place(saved.x,saved.y); },120));
 }
-/* ---------- закладка чтения: локально, у каждой своя, с точностью до абзаца ---------- */
+/* ---------- закладка чтения v2: якорь по символу, не по пикселям ---------- */
+const RP_LINE=140;
+let rpLock=0;
+function rpTextHost(el){ return ui.reader ? el : (el.querySelector('.bubble')||el); }
+function rpCharOf(host,node,off){
+  const w=document.createTreeWalker(host,NodeFilter.SHOW_TEXT); let n,sum=0;
+  while((n=w.nextNode())){ if(n===node) return sum+off; sum+=n.nodeValue.length; }
+  return sum;
+}
+function rpNodeAt(host,char){
+  const w=document.createTreeWalker(host,NodeFilter.SHOW_TEXT); let n,sum=0;
+  while((n=w.nextNode())){ const len=n.nodeValue.length; if(char<=sum+len) return {node:n,off:Math.max(0,Math.min(len,char-sum))}; sum+=len; }
+  return null;
+}
 function readPosNow(){
   const tid=ui.topicId; if(!tid||ui.view!=='thread') return;
+  if(rpLock>Date.now()) return;
   const sel=ui.reader?'.rp[data-id]':'.msg[data-id]';
-  let cur=null, offset=0;
-  document.querySelectorAll(sel).forEach(el=>{
-    const rect=el.getBoundingClientRect();
-    if(rect.top<160){
-      cur=el.dataset.id;
-      offset=Math.max(0, rect.top);
-    }
-  });
-  prefs.readPos[tid]={msg:cur, offset, y:Math.round(scrollY), view:ui.reader?'reader':'thread', ts:Date.now()};
+  let host=null;
+  document.querySelectorAll(sel).forEach(el=>{ const r=el.getBoundingClientRect(); if(r.top<=RP_LINE) host=el; });
+  if(!host) return;
+  const th=rpTextHost(host);
+  let char=0, node=null, off=0;
+  const x=Math.max(24,Math.min(innerWidth-24,innerWidth/2));
+  if(document.caretRangeFromPoint){ const r=document.caretRangeFromPoint(x,RP_LINE); if(r&&th.contains(r.startContainer)){ node=r.startContainer; off=r.startOffset; } }
+  else if(document.caretPositionFromPoint){ const p=document.caretPositionFromPoint(x,RP_LINE); if(p&&th.contains(p.offsetNode)){ node=p.offsetNode; off=p.offset; } }
+  if(node) char=rpCharOf(th,node,off);
+  prefs.readPos[tid]={msg:host.dataset.id,char,y:Math.round(scrollY),view:ui.reader?'reader':'thread',ts:Date.now()};
   LS.set(K.prefs,prefs);
 }
-const readPosSave=debounce(readPosNow,400);
+const readPosSave=debounce(()=>{ if(rpLock>Date.now()) return; readPosNow(); },400);
 window.addEventListener('scroll',readPosSave,{passive:true});
 function readPosRestore(t){
   if(!t) return false;
   const rp=prefs.readPos[t.id]; if(!rp||!rp.msg) return false;
-  const wantReader=rp.view==='reader';
-  if(wantReader!==!!ui.reader) return false;
+  rpLock=Date.now()+800;
   requestAnimationFrame(()=>{
-    const el=document.querySelector((wantReader?'.rp[data-id="':'.msg[data-id="')+rp.msg+'"]');
-    if(el){
-      const rect=el.getBoundingClientRect();
-      const target=scrollY+rect.top+(rp.offset||0);
-      window.scrollTo(0, target);
-    } else {
-      window.scrollTo(0,rp.y||0);
+    const el=document.querySelector((ui.reader?'.rp[data-id="':'.msg[data-id="')+rp.msg+'"]');
+    if(!el){ window.scrollTo(0,rp.y||0); return; }
+    const th=rpTextHost(el);
+    const target=(rp.char!=null)?rpNodeAt(th,rp.char):null;
+    let top=null;
+    if(target){
+      const range=document.createRange(); range.setStart(target.node,target.off); range.collapse(true);
+      let rect=range.getBoundingClientRect();
+      if(!rect||(rect.top===0&&rect.height===0)){ const r2=document.createRange(); r2.selectNodeContents(target.node); rect=r2.getBoundingClientRect(); }
+      if(rect) top=rect.top;
     }
+    if(top==null) top=el.getBoundingClientRect().top;
+    window.scrollTo(0,scrollY+top-RP_LINE);
   });
   return true;
 }
@@ -1808,3 +1827,243 @@ document.addEventListener('click',e=>{
 setInterval(()=>{ try{ nvGuard(); }catch(e){} },2500);
 vaultGet(NV_KEY).then(b=>{ if(b){ try{ return b.text().then(s=>{ NV=JSON.parse(s)||{}; }); }catch(e){} } }).then(()=>{ nvReady=true; nvLearn(); nvGuard(); }).catch(()=>{ nvReady=true; });
 
+/* ---------- стрелочки ↑↓ и в полотне, и уборка в галерее ---------- */
+const _renderReaderJump=renderReaderPage;
+renderReaderPage=function(t){ _renderReaderJump(t); if(ui.view==='thread') mountJumpNav(); };
+const _renderGridJump=renderGrid;
+renderGrid=function(){ _renderGridJump(); mountJumpNav(); };
+/* ---------- доска идей в один тап из переписки ---------- */
+function injectIdeaToggle(){
+  const top=document.querySelector('.thread-top'); if(!top) return;
+  const t=topicById(ui.topicId); if(!t) return;
+  const old=top.querySelector('[data-action="idea-toggle"]');
+  if(t.stage!=='idea'){ if(old) old.remove(); return; }
+  if(old) return;
+  const b=document.createElement('button'); b.className='icon-btn'; b.dataset.action='idea-toggle';
+  b.title='Доска идей и персонажей'; b.innerHTML=icon('edit',18);
+  const anchor=top.querySelector('[data-action="thread-menu"]')||top.lastElementChild;
+  if(anchor) top.insertBefore(b,anchor); else top.appendChild(b);
+}
+const _renderThreadIdea=renderThread;
+renderThread=function(sb){ _renderThreadIdea(sb); injectIdeaToggle(); };
+const _openMenuIdea=openMenu;
+openMenu=function(anchor,items){
+  if(anchor && anchor.dataset && anchor.dataset.action==='thread-menu'){
+    items=items.concat([{icon:'edit',label:'Доска идей и персонажей',fn:()=>openIdeaBoard()}]);
+  }
+  _openMenuIdea(anchor,items);
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-action]'); if(!el) return;
+  if(el.dataset.action==='idea-toggle') openIdeaBoard();
+  else if(el.dataset.action==='stage-toggle') setTimeout(injectIdeaToggle,60);
+});
+/* ---------- доска: предзаполнение + Pinterest + цветные стикеры разных форм ---------- */
+const IB_COLORS=[['plain','Без цвета'],['rose','Розовый'],['amber','Янтарный'],['teal','Мятный'],['violet','Сиреневый'],['caramel','Карамель']];
+const IB_SHAPES=[['plain','Лист'],['fold','Загнутый уголок'],['tape','Со скотчем'],['tilt','Наклонённый']];
+function ibCoverHTML(t){
+  const c=t.cover||'';
+  if(c.startsWith('art:')) return ART[c.slice(4)]||icon('book',28);
+  if(c) return '<img src="'+esc(c)+'" alt="">';
+  return icon('book',28);
+}
+function renderIdeaCards(){
+  const t=topicById(ui.topicId); const grid=$('#ib-grid'); if(!grid) return;
+  if(!t.notes||!t.notes.length){ grid.innerHTML='<div class="ib-empty">Пока пусто. Создай первую карточку ниже.</div>'; return; }
+  grid.innerHTML=t.notes.map((n,i)=>`
+    <div class="ib-card st-${n.color||'plain'} sh-${n.shape||'plain'}" data-nid="${n.id}">
+      <div class="ib-kind">${icon('edit',12)} карточка ${i+1} из ${t.notes.length}</div>
+      ${n.title?`<h4>${esc(n.title)}</h4>`:''}
+      ${n.image?`<img class="ib-img" src="${esc(n.image)}" data-action="lightbox" data-src="${esc(n.image)}" alt="">`:''}
+      ${n.text?`<div class="ib-text">${esc(n.text)}</div>`:''}
+      <div class="ib-meta">${dateShort(n.ts)}</div>
+      <div class="ib-acts">
+        <button class="mini-btn" data-action="note-edit" data-id="${n.id}" title="Редактировать">${icon('edit',14)}</button>
+        <button class="mini-btn" data-action="note-up" data-id="${n.id}" title="Выше">${icon('up',14)}</button>
+        <button class="mini-btn" data-action="note-down" data-id="${n.id}" title="Ниже">${icon('down',14)}</button>
+        <button class="mini-btn danger" data-action="note-del" data-id="${n.id}" title="Удалить">${icon('trash',14)}</button>
+      </div>
+    </div>`).join('');
+}
+function renderIdeaCreate(editId){
+  const box=$('#ib-create'); if(!box) return;
+  const t=topicById(ui.topicId);
+  const existing=editId?(t.notes||[]).find(n=>n.id===editId):null;
+  const isEdit=!!existing;
+  let col=(isEdit&&existing.color)?existing.color:'plain';
+  let shp=isEdit?(existing.shape||'plain'):IB_SHAPES[Math.floor(Math.random()*IB_SHAPES.length)][0];
+  box.innerHTML=`
+    <h4>${icon(isEdit?'edit':'plus',16)} ${isEdit?'Редактировать карточку':'Новая карточка'}</h4>
+    <input class="input ib-title-input" id="nc-title" placeholder="Заголовок (опционально)" value="${isEdit?esc(existing.title||''):''}">
+    <textarea class="ib-ta thin-scroll" id="nc-text" placeholder="Идея, правило, референс, характер…">${isEdit?esc(existing.text||''):''}</textarea>
+    <div class="ib-colors" id="nc-colors">${IB_COLORS.map(([k,label])=>`<button type="button" class="ib-sw st-${k} ${col===k?'on':''}" data-nc-color="${k}" title="${label}"></button>`).join('')}</div>
+    <div class="ib-shapes" id="nc-shapes">${IB_SHAPES.map(([k,label])=>`<button type="button" class="ib-shp sh-${k} ${shp===k?'on':''}" data-nc-shape="${k}" title="${label}"></button>`).join('')}</div>
+    <div class="ib-form-row">
+      <button class="btn btn-soft btn-sm" id="nc-img">${icon('image',14)} ${isEdit&&existing.image?'Картинка прикреплена':'Картинка'}</button>
+      <span style="flex:1"></span>
+      ${isEdit?`<button class="btn btn-soft btn-sm" data-action="note-edit-cancel">Отмена</button>`:''}
+      <button class="btn btn-primary btn-sm" id="nc-save">${icon('check',14)} ${isEdit?'Сохранить':'Добавить'}</button>
+    </div>`;
+  let img=(isEdit&&existing.image)?existing.image:'';
+  $('#nc-colors').addEventListener('click',e=>{
+    const b=e.target.closest('[data-nc-color]'); if(!b) return;
+    col=b.dataset.ncColor;
+    box.querySelectorAll('.ib-sw').forEach(x=>x.classList.toggle('on',x.dataset.ncColor===col));
+    play('ui');
+  });
+  $('#nc-shapes').addEventListener('click',e=>{
+    const b=e.target.closest('[data-nc-shape]'); if(!b) return;
+    shp=b.dataset.ncShape;
+    box.querySelectorAll('.ib-shp').forEach(x=>x.classList.toggle('on',x.dataset.ncShape===shp));
+    play('ui');
+  });
+  $('#nc-img').addEventListener('click',()=>pickFile('image/*',async f=>{
+    try{ img=await fileToDataURL(f,1200,.8); $('#nc-img').innerHTML=icon('image',14)+' Картинка прикреплена'; play('pop'); }catch(e){}
+  }));
+  $('#nc-save').addEventListener('click',()=>{
+    const title=$('#nc-title').value.trim();
+    const text=$('#nc-text').value.trim();
+    if(!title&&!text&&!img){ toast('Заполни хотя бы заголовок, текст или картинку',{icon:'edit'}); play('error'); return; }
+    if(isEdit){ existing.title=title; existing.text=text; existing.image=img; existing.color=col; existing.shape=shp; }
+    else { t.notes.push({id:uuid(),title,text,image:img,color:col,shape:shp,ts:Date.now()}); }
+    persist(); dbUpdateTopic(t); renderIdeaCards(); renderIdeaCreate(); play('success');
+    toast(isEdit?'Карточка обновлена':'Карточка добавлена',{icon:'check'});
+  });
+  setTimeout(()=>$('#nc-text').focus(),60);
+}
+function openIdeaBoard(){
+  const t=topicById(ui.topicId); if(!t) return;
+  t.notes=t.notes||[];
+  ui.view='board';
+  $('#main').innerHTML=`
+    <div class="ib-wrap">
+      <div class="ib-top">
+        <button class="icon-btn" data-action="back" title="К альбомам">${icon('back',20)}</button>
+        <div class="ib-title">Доска идей</div>
+        <button class="btn btn-soft btn-sm" data-action="board-to-thread">${icon('chat',14)} К переписке</button>
+      </div>
+      <div class="ib-hero">
+        <div class="ib-cover">${ibCoverHTML(t)}</div>
+        <div class="ib-hero-txt">
+          <span class="ib-stage ${t.stage==='fic'?'fic':''}">${t.stage==='fic'?'этап: текст':'этап: идея'}</span>
+          <h3>${esc(t.title)}</h3>
+          <p>${esc(t.desc||'Сюжет пока не описан — открой «О теме» и добавь его сюда.')}</p>
+          <div class="ib-hero-acts">
+            <button class="btn btn-soft btn-sm" data-action="edit-topic" data-id="${t.id}">${icon('sliders',14)} О теме</button>
+            <button class="btn btn-soft btn-sm" data-action="open-canon">${icon('shield',14)} Канон</button>
+            <span class="ib-count">${t.notes.length} карточек</span>
+          </div>
+        </div>
+      </div>
+      <div class="ib-grid" id="ib-grid"></div>
+      <div class="ib-create" id="ib-create"></div>
+    </div>`;
+  renderIdeaCards();
+  renderIdeaCreate();
+}
+/* ---------- найти и заменить в правке + имена из Канона ---------- */
+function efRx(s){ return new RegExp(String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); }
+function efTouchDraft(){
+  const ta=$('#ef-ta'); if(!ta||!efState) return;
+  prefs.editFull={id:efState.id,body:ta.value}; LS.set(K.prefs,prefs);
+  const c=$('#ef-cnt'); if(c) c.textContent=fmt(ta.value.length)+' знаков';
+}
+function efReplaceOne(){
+  const ta=$('#ef-ta'), q=$('#ef-q'), r=$('#ef-r');
+  if(!ta||!q||!efState||!q.value||!efState.matches.length) return;
+  const i=efState.idx, pos=efState.matches[i], rep=r?r.value:'';
+  ta.value=ta.value.slice(0,pos)+rep+ta.value.slice(pos+q.value.length);
+  efTouchDraft();
+  efBuild(q.value);
+  if(efState.matches.length){ efState.idx=Math.min(i,efState.matches.length-1); efJump(0); }
+  efPaint(); play('ui');
+}
+function efReplaceAll(){
+  const ta=$('#ef-ta'), q=$('#ef-q'), r=$('#ef-r');
+  if(!ta||!q||!q.value) return;
+  const rx=efRx(q.value), n=(ta.value.match(rx)||[]).length;
+  if(!n){ toast('Нечего заменять',{icon:'search'}); return; }
+  ta.value=ta.value.replace(rx, r?r.value:'');
+  efTouchDraft(); efBuild(q.value); efPaint();
+  toast('Заменено: '+n,{icon:'check'}); play('success');
+}
+const _efClickBase=efClick;
+efClick=function(e){
+  const b=e.target.closest('[data-ef]');
+  if(b){
+    if(b.dataset.ef==='repl'){ efReplaceOne(); return; }
+    if(b.dataset.ef==='repl-all'){ efReplaceAll(); return; }
+  }
+  _efClickBase(e);
+};
+function openEditFull(m){
+  if(!m) return;
+  efState={id:m.id,matches:[],idx:0};
+  const t=topicById(m.topicId);
+  const cast=(t&&canonOf(t).cast)||[];
+  const names=[...new Set([...cast.map(p=>p.name), state.profiles.a.name, state.profiles.b.name])].filter(Boolean);
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="editfull" id="editfull">
+    <div class="ef-head">
+      <button class="icon-btn" data-ef="close" title="Свернуть">${icon('x',18)}</button>
+      <span class="ef-title">Правка · ${esc(P(m.author).name)}</span>
+      <span class="ef-count" id="ef-count"></span>
+    </div>
+    <div class="ef-search">
+      ${icon('search',15)}
+      <input class="input" id="ef-q" placeholder="Найти в правке…" autocomplete="off">
+      <button class="mini-btn" data-ef="prev" title="Предыдущее (Shift+Enter)">${icon('up',14)}</button>
+      <button class="mini-btn" data-ef="next" title="Следующее (Enter)">${icon('down',14)}</button>
+    </div>
+    <div class="ef-replace">
+      ${icon('edit',15)}
+      <input class="input" id="ef-r" placeholder="Заменить на…" autocomplete="off">
+      <button class="mini-btn" data-ef="repl" title="Заменить текущее совпадение">1×</button>
+      <button class="mini-btn" data-ef="repl-all" title="Заменить все совпадения">Все</button>
+    </div>
+    ${names.length?`<div class="ef-names" id="ef-names">${names.map(n=>`<button type="button" class="ef-name" data-ef-name="${esc(n)}" title="Подставить в «заменить»">${esc(n)}</button>`).join('')}</div>`:''}
+    <textarea class="ef-ta thin-scroll" id="ef-ta">${esc(m.body||'')}</textarea>
+    <div class="ef-foot">
+      ${fmtBarHTML('ef-ta')}
+      <span class="cnt" id="ef-cnt"></span>
+      <button class="btn btn-soft btn-sm" data-ef="cancel">Отмена</button>
+      <button class="btn btn-primary btn-sm" data-ef="save">${icon('check',14)} Сохранить</button>
+    </div>
+  </div>`;
+  const ta=$('#ef-ta');
+  if(prefs.editFull&&prefs.editFull.id===m.id) ta.value=prefs.editFull.body;
+  const efDraft=debounce(()=>{ prefs.editFull={id:m.id,body:ta.value}; LS.set(K.prefs,prefs); },300);
+  const updCnt=()=>{ $('#ef-cnt').textContent=fmt(ta.value.length)+' знаков'; efDraft(); };
+  ta.addEventListener('input',updCnt); updCnt();
+  root.onclick=efClick;
+  const q=$('#ef-q');
+  q.addEventListener('input',debounce(()=>efBuild(q.value),150));
+  q.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); efJump(e.shiftKey?-1:1); } });
+  const nm=$('#ef-names');
+  if(nm) nm.addEventListener('click',e=>{
+    const b=e.target.closest('[data-ef-name]'); if(!b) return;
+    const r=$('#ef-r'); if(r){ r.value=b.dataset.efName; r.focus(); }
+    play('ui');
+  });
+  efFit=()=>{ const el=$('#editfull'); if(el&&window.visualViewport) el.style.height=window.visualViewport.height+'px'; };
+  efFit(); if(window.visualViewport) window.visualViewport.addEventListener('resize',efFit);
+  setTimeout(()=>ta.focus(),80);
+}
+/* ---------- компактная галерея на телефоне: метим реальные узлы ---------- */
+const _renderGalleryGC=renderGallery;
+renderGallery=function(){
+  _renderGalleryGC();
+  if(ui.view!=='gallery') return;
+  const main=$('#main'); const hero=main&&main.firstElementChild;
+  if(hero){
+    hero.classList.add('gc-hero');
+    const stats=hero.lastElementChild;
+    if(stats){ stats.classList.add('gc-stats'); Array.from(stats.children).forEach(c=>c.classList.add('gc-stat')); }
+  }
+  const tb=document.querySelector('.toolbar');
+  if(tb){
+    const sw=tb.querySelector('.search-wrap'); if(sw) sw.classList.add('gc-search');
+    const sel=tb.querySelector('select'); if(sel) sel.classList.add('gc-sort');
+    const nb=tb.querySelector('.btn-primary'); if(nb) nb.classList.add('gc-new');
+  }
+};
