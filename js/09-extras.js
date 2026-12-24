@@ -2067,3 +2067,15 @@ renderGallery=function(){
     const nb=tb.querySelector('.btn-primary'); if(nb) nb.classList.add('gc-new');
   }
 };
+/* ---------- компактная галерея v2: метим строки целиком ---------- */
+const _renderGalleryGC2=renderGallery;
+renderGallery=function(){
+  _renderGalleryGC2();
+  if(ui.view!=='gallery') return;
+  const main=$('#main');
+  const tb=document.querySelector('.toolbar');
+  if(tb) tb.classList.add('gc-bar');
+  const vb=document.getElementById('views-bar'); if(vb) vb.classList.add('gc-views');
+  const allBtn=Array.from(main.querySelectorAll('button')).find(b=>/^Все\b/.test((b.textContent||'').trim()));
+  if(allBtn&&allBtn.parentElement) allBtn.parentElement.classList.add('gc-status');
+};
