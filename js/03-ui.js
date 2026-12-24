@@ -1335,33 +1335,6 @@ function normTopicImport(data){
   else if(data && (data.title||data.name)) items=[{topic:data, messages:data.messages||[]}];
   return items.filter(it=>it.topic && (it.topic.title||it.topic.name));
 }
-function applyTopicImport(items, authorId, stage){
-  let addedT=0, addedM=0; const newTopics=[], newMsgs=[];
-  items.forEach(it=>{
-    const t=Object.assign({}, it.topic);
-    if(!t.id || topicById(t.id)) t.id=impUid();
-    t.title=t.title||t.name||'Без названия';
-    t.desc=t.desc||t.description||''; delete t.description;
-    t.cover=t.cover||'art:tea';
-    t.sort=(state.topics.length? Math.max.apply(null,state.topics.map(x=>x.sort||0))+1 : 0);
-    t.status=t.status||'active';
-    t.closedAt=t.closedAt||t.closed_at||null; delete t.closed_at;
-    t.createdAt=t.createdAt||Date.now();
-    t.stage=stage||t.stage||'fic';
-    t.notes=t.notes||[]; t.chapters=t.chapters||[]; t.pins=t.pins||{};
-    t.canon=t.canon||{cast:[],rules:[],violations:[]};
-    state.topics.push(t); newTopics.push(t); addedT++;
-    let ts=Date.now()-((it.messages||[]).length*1000);
-    (it.messages||[]).forEach(m=>{
-      const body=(m.vkAuthor? m.vkAuthor+': ':'')+(m.body||m.text||'');
-      const msg={ id:impUid(), topicId:t.id, author:authorId, body:body, image:m.image||'', ts:(m.ts||(ts+=1000)), editedAt:null, reactions:{}, replyTo:null };
-      state.messages.push(msg); newMsgs.push(msg); addedM++;
-    });
-  });
-  persist(); renderGrid(); renderHeader();
-  toast('Импортировано: '+addedT+' тем, '+addedM+' сообщений',{icon:'upload',dur:6000}); play('success');
-  if(cloud.client){ dbUpsertTopics(newTopics); dbInsertMsgs(newMsgs); }
-}
 function importTopicFile(){
   pickFile('.json,application/json', f=>{
     const rd=new FileReader();
