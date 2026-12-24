@@ -279,3 +279,30 @@ body{overflow-x:clip}
   #views-bar::-webkit-scrollbar{display:none}
   .gc-new{padding:10px 16px !important;font-size:14px !important}
 }
+/* ---------- компактная галерея v2: ничего не рвётся за край ---------- */
+@media (max-width:760px){
+  /* 1. сводка: одна строка, при нехватке — горизонтальный скролл, без обрезки */
+  .gc-stats{overflow-x:auto;flex-wrap:nowrap !important;scrollbar-width:none;padding-bottom:2px}
+  .gc-stats::-webkit-scrollbar{display:none}
+  .gc-stat{flex:0 0 auto !important}
+  .gc-stat span{white-space:nowrap}
+  /* 2. лупа + сортировка + плюс в одну строку */
+  .gc-bar{flex-wrap:nowrap !important;gap:6px !important;align-items:stretch}
+  .gc-search{flex:0 0 46px !important}
+  .gc-search:focus-within{flex:1 1 auto !important}
+  .gc-sort{flex:0 0 46px !important;width:46px !important;color:transparent;padding:8px 26px 8px 8px}
+  .gc-sort:focus{flex:1 1 auto !important;width:auto !important;color:var(--ink)}
+  .gc-new{flex:0 0 46px !important;padding:10px !important;font-size:0 !important;justify-content:center}
+  .gc-new svg{width:18px;height:18px}
+  /* 3. виды: одна прокручиваемая строка, ярлык и «сохранить» — иконками */
+  .gc-views{flex-wrap:nowrap !important;overflow-x:auto;scrollbar-width:none;gap:6px !important}
+  .gc-views::-webkit-scrollbar{display:none}
+  .gc-views .vb-label{font-size:0 !important;gap:0}
+  .gc-views .vb-label svg{width:16px;height:16px}
+  .gc-views [data-action="view-save"]{font-size:0 !important;padding:8px 10px !important}
+  .gc-views [data-action="view-save"] svg{width:16px;height:16px}
+  /* 4. Все / В работе / Архив — одна строка со скроллом */
+  .gc-status{display:flex !important;flex-wrap:nowrap !important;overflow-x:auto;gap:6px !important;scrollbar-width:none}
+  .gc-status::-webkit-scrollbar{display:none}
+  .gc-status .chip{flex:0 0 auto !important}
+}
