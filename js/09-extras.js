@@ -92,12 +92,36 @@ function injectHeaderTools(){
   if(!isStandalone() && !h.querySelector('[data-action="install-app"]')) h.insertBefore(mk('install-app','install','Установить как приложение'),anchor);
   const n=totalUnread(), logo=h.querySelector('.logo-btn');
   let dot=h.querySelector('.unread-total');
-  if(n>0 && logo){ if(!dot){ dot=document.createElement('span'); dot.className='unread-total'; logo.appendChild(dot); } dot.textContent=n>99?'99+':String(n); }
+  if(n>0 && logo){
+    if(!dot){
+      dot=document.createElement('span'); dot.className='unread-total';
+      dot.title='Открыть список непрочитанных'; dot.style.cursor='pointer';
+      dot.style.pointerEvents='auto'; dot.style.position='relative'; dot.style.zIndex='5';
+      logo.appendChild(dot);
+      dot.addEventListener('click',e=>{ e.stopPropagation(); e.preventDefault(); openUnreadMenu(dot); });
+    }
+    dot.textContent=n>99?'99+':String(n);
+  }
   else if(dot) dot.remove();
 }
 const _renderHeaderBase=renderHeader;
 renderHeader=function(){ _renderHeaderBase(); injectHeaderTools(); renderOfflineBadge(); };
-
+function openUnreadMenu(anchor){
+  const rows=state.topics.map(t=>({t:t,n:unreadCount(t.id),last:topicMsgs(t.id).slice(-1)[0]}))
+    .filter(r=>r.n>0)
+    .sort((a,b)=>(b.last?b.last.ts:0)-(a.last?a.last.ts:0));
+  if(!rows.length){ toast('Непрочитанных нет — всё прочитано 🫖',{icon:'check'}); return; }
+  openMenu(anchor,rows.map(r=>({
+    icon:'chat',
+    label:r.t.title+' · '+r.n+' непрочит.',
+    fn:()=>{
+      const since=prefs.lastRead[r.t.id]||0;
+      const first=state.messages.filter(m=>m.topicId===r.t.id&&m.author!==identity&&m.ts>since).sort((a,b)=>a.ts-b.ts)[0];
+      openTopic(r.t.id);
+      if(first) setTimeout(()=>jumpToMsg(first.id),300);
+    }
+  })));
+}
 function snippetAround(body,q){
   const t=String(body||'').replace(/\s+/g,' '), i=t.toLowerCase().indexOf(q);
   if(i<0) return oneLine(t,140);
@@ -615,11 +639,32 @@ const _renderDrawerHelp=renderDrawer;
 renderDrawer=function(){
   _renderDrawerHelp();
   const seg=document.querySelector('#theme-seg'); if(!seg) return;
-  if(seg.parentNode.querySelector('#snow-sw')) return;
-  const row=document.createElement('div'); row.className='switch-row'; row.style.marginTop='12px';
-  row.innerHTML=`<span>Новогодний снег</span><button class="switch ${prefs.snow!==false?'on':''}" id="snow-sw" role="switch" aria-checked="${prefs.snow!==false}"></button>`;
-  seg.parentNode.appendChild(row);
-  row.querySelector('#snow-sw').addEventListener('click',toggleSnow);
+  if(!seg.parentNode.querySelector('#snow-sw')){
+    const row=document.createElement('div'); row.className='switch-row'; row.style.marginTop='12px';
+    row.innerHTML=`<span>Новогодний снег</span><button class="switch ${prefs.snow!==false?'on':''}" id="snow-sw" role="switch" aria-checked="${prefs.snow!==false}"></button>`;
+    seg.parentNode.appendChild(row);
+    row.querySelector('#snow-sw').addEventListener('click',toggleSnow);
+  }
+  if(!document.getElementById('hdr-sound-sw')){
+    const box=document.createElement('div'); box.style.marginTop='12px';
+    box.innerHTML='<div class="switch-row"><span>Звук интерфейса</span><button class="switch" id="hdr-sound-sw" role="switch"></button></div>'+
+      '<div class="switch-row" style="margin-top:10px"><span>Тёмная тема</span><button class="switch" id="hdr-theme-sw" role="switch"></button></div>';
+    seg.parentNode.appendChild(box);
+    const sync=()=>{
+      const p=window.__hdr||hdrPick();
+      const s=document.getElementById('hdr-sound-sw'), th=document.getElementById('hdr-theme-sw');
+      if(s){ const on=!!(p.sound&&p.sound.classList.contains('on')); s.classList.toggle('on',on); s.setAttribute('aria-checked',String(on)); }
+      if(th){ const d=(document.documentElement.getAttribute('data-theme')||prefs.theme||'')==='dark'; th.classList.toggle('on',d); th.setAttribute('aria-checked',String(d)); }
+    };
+    box.querySelector('#hdr-sound-sw').addEventListener('click',()=>{ const p=window.__hdr||hdrPick(); if(p.sound) p.sound.click(); setTimeout(sync,60); });
+    box.querySelector('#hdr-theme-sw').addEventListener('click',()=>{
+      const p=window.__hdr||hdrPick(); if(!p.theme) return;
+      const dark=()=> (document.documentElement.getAttribute('data-theme')||prefs.theme||'')==='dark';
+      const want=!dark(); let n=0; while(n<3&&dark()!==want){ p.theme.click(); n++; }
+      setTimeout(sync,60);
+    });
+    sync();
+  }
 };
 /* ---------- спойлеры и воспоминания ---------- */
 Object.assign(IC,{
@@ -852,8 +897,8 @@ window.addEventListener('scroll',readPosSave,{passive:true});
 function readPosRestore(t){
   if(!t) return false;
   const rp=prefs.readPos[t.id]; if(!rp||!rp.msg) return false;
-  rpLock=Date.now()+800;
-  requestAnimationFrame(()=>{
+  rpLock=Date.now()+1200;
+  const apply=()=>{
     const el=document.querySelector((ui.reader?'.rp[data-id="':'.msg[data-id="')+rp.msg+'"]');
     if(!el){ window.scrollTo(0,rp.y||0); return; }
     const th=rpTextHost(el);
@@ -866,8 +911,14 @@ function readPosRestore(t){
       if(rect) top=rect.top;
     }
     if(top==null) top=el.getBoundingClientRect().top;
-    window.scrollTo(0,scrollY+top-RP_LINE);
-  });
+    window.scrollTo(0,Math.max(0,scrollY+top-RP_LINE-6));
+  };
+  requestAnimationFrame(apply);
+  let n=0;
+  const reassert=()=>{ if(++n>6||Date.now()>rpLock+4000) return; rpLock=Date.now()+300; apply(); };
+  document.querySelectorAll('.msg img,.rp img').forEach(im=>{ if(!im.complete) im.addEventListener('load',reassert,{once:true}); });
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(reassert);
+  setTimeout(reassert,600);
   return true;
 }
 const _renderThreadPos=renderThread;
@@ -877,43 +928,6 @@ renderReaderPage=function(t){ _renderReaderPos(t); if(ui.view==='thread'&&ui.rea
 /* ---------- Полноэкранная правка на телефоне + поиск внутри правки ---------- */
 const isPhone=()=>window.innerWidth<=760;
 let efState=null, efFit=null;
-function openEditFull(m){
-  if(!m) return;
-  efState={id:m.id,matches:[],idx:0};
-  const root=$('#modal-root');
-  root.innerHTML=`<div class="editfull" id="editfull">
-    <div class="ef-head">
-      <button class="icon-btn" data-ef="close" title="Свернуть">${icon('x',18)}</button>
-      <span class="ef-title">Правка · ${esc(P(m.author).name)}</span>
-      <span class="ef-count" id="ef-count"></span>
-    </div>
-    <div class="ef-search">
-      ${icon('search',15)}
-      <input class="input" id="ef-q" placeholder="Найти в правке…" autocomplete="off">
-      <button class="mini-btn" data-ef="prev" title="Предыдущее (Shift+Enter)">${icon('up',14)}</button>
-      <button class="mini-btn" data-ef="next" title="Следующее (Enter)">${icon('down',14)}</button>
-    </div>
-    <textarea class="ef-ta thin-scroll" id="ef-ta">${esc(m.body||'')}</textarea>
-    <div class="ef-foot">
-      ${fmtBarHTML('ef-ta')}
-      <span class="cnt" id="ef-cnt"></span>
-      <button class="btn btn-soft btn-sm" data-ef="cancel">Отмена</button>
-      <button class="btn btn-primary btn-sm" data-ef="save">${icon('check',14)} Сохранить</button>
-    </div>
-  </div>`;
-  const ta=$('#ef-ta');
-  if(prefs.editFull&&prefs.editFull.id===m.id) ta.value=prefs.editFull.body;
-  const efDraft=debounce(()=>{ prefs.editFull={id:m.id,body:ta.value}; LS.set(K.prefs,prefs); },300);
-  const updCnt=()=>{ $('#ef-cnt').textContent=fmt(ta.value.length)+' знаков'; efDraft(); };
-  ta.addEventListener('input',updCnt); updCnt();
-  root.onclick=efClick;
-  const q=$('#ef-q');
-  q.addEventListener('input',debounce(()=>efBuild(q.value),150));
-  q.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); efJump(e.shiftKey?-1:1); } });
-  efFit=()=>{ const el=$('#editfull'); if(el&&window.visualViewport) el.style.height=window.visualViewport.height+'px'; };
-  efFit(); if(window.visualViewport) window.visualViewport.addEventListener('resize',efFit);
-  setTimeout(()=>ta.focus(),80);
-}
 function efBuild(q){
   const ta=$('#ef-ta'); if(!ta||!efState) return;
   efState.matches=[]; efState.idx=0;
@@ -957,76 +971,6 @@ function efClose(keep){
   $('#modal-root').innerHTML='';
   if(efFit&&window.visualViewport) window.visualViewport.removeEventListener('resize',efFit);
   efFit=null; efState=null;
-}
-/* ---------- Доска идей: отдельный экран ---------- */
-function openIdeaBoard(){
-  const t=topicById(ui.topicId); if(!t) return;
-  t.notes=t.notes||[];
-  ui.view='board';
-  $('#main').innerHTML=`
-    <div class="ib-wrap">
-      <div class="ib-top">
-        <button class="icon-btn" data-action="back" title="К альбомам">${icon('back',20)}</button>
-        <div class="ib-title">Доска идей · ${esc(t.title)}</div>
-        <button class="btn btn-soft btn-sm" data-action="board-to-thread">${icon('chat',14)} К переписке</button>
-      </div>
-      <div class="ib-intro">Накидай идеи, референсы, правила, характеры персонажей. Двигай карточки стрелочками, удаляй крестиком. Автосохранение — всё сразу улетает в облако.</div>
-      <div class="ib-grid" id="ib-grid"></div>
-      <div class="ib-create" id="ib-create"></div>
-    </div>`;
-  renderIdeaCards();
-  renderIdeaCreate();
-}
-function renderIdeaCards(){
-  const t=topicById(ui.topicId); const grid=$('#ib-grid'); if(!grid) return;
-  if(!t.notes||!t.notes.length){ grid.innerHTML='<div class="ib-empty">Пока пусто. Создай первую карточку ниже.</div>'; return; }
-  grid.innerHTML=t.notes.map((n,i)=>`
-    <div class="ib-card" data-nid="${n.id}">
-      <div class="ib-kind">${icon('edit',12)} карточка ${i+1} из ${t.notes.length}</div>
-      ${n.title?`<h4>${esc(n.title)}</h4>`:''}
-      ${n.image?`<img class="ib-img" src="${esc(n.image)}" data-action="lightbox" data-src="${esc(n.image)}" alt="">`:''}
-      ${n.text?`<div class="ib-text">${esc(n.text)}</div>`:''}
-      <div class="ib-meta">${dateShort(n.ts)}</div>
-      <div class="ib-acts">
-        <button class="mini-btn" data-action="note-edit" data-id="${n.id}" title="Редактировать">${icon('edit',14)}</button>
-        <button class="mini-btn" data-action="note-up" data-id="${n.id}" title="Выше">${icon('up',14)}</button>
-        <button class="mini-btn" data-action="note-down" data-id="${n.id}" title="Ниже">${icon('down',14)}</button>
-        <button class="mini-btn danger" data-action="note-del" data-id="${n.id}" title="Удалить">${icon('trash',14)}</button>
-      </div>
-    </div>`).join('');
-}
-function renderIdeaCreate(editId){
-  const box=$('#ib-create'); if(!box) return;
-  const t=topicById(ui.topicId);
-  const existing=editId?(t.notes||[]).find(n=>n.id===editId):null;
-  const isEdit=!!existing;
-  box.innerHTML=`
-    <h4>${icon(isEdit?'edit':'plus',16)} ${isEdit?'Редактировать карточку':'Новая карточка'}</h4>
-    <input class="input ib-title-input" id="nc-title" placeholder="Заголовок (опционально)" value="${isEdit?esc(existing.title||''):''}">
-    <textarea class="ib-ta thin-scroll" id="nc-text" placeholder="Идея, правило, референс, характер…">${isEdit?esc(existing.text||''):''}</textarea>
-    <div class="ib-form-row">
-      <button class="btn btn-soft btn-sm" id="nc-img">${icon('image',14)} ${isEdit&&existing.image?'Картинка прикреплена':'Картинка'}</button>
-      <span style="flex:1"></span>
-      ${isEdit?`<button class="btn btn-soft btn-sm" data-action="note-edit-cancel">Отмена</button>`:''}
-      <button class="btn btn-primary btn-sm" id="nc-save">${icon('check',14)} ${isEdit?'Сохранить':'Добавить'}</button>
-    </div>`;
-  let img=(isEdit&&existing.image)?existing.image:'';
-  $('#nc-img').addEventListener('click',()=>pickFile('image/*',async f=>{
-    try{ img=await fileToDataURL(f,1200,.8); $('#nc-img').innerHTML=icon('image',14)+' Картинка прикреплена'; play('pop'); }catch(e){}
-  }));
-  $('#nc-save').addEventListener('click',()=>{
-    const title=$('#nc-title').value.trim();
-    const text=$('#nc-text').value.trim();
-    if(!title&&!text&&!img){ toast('Заполни хотя бы заголовок, текст или картинку',{icon:'edit'}); play('error'); return; }
-    if(isEdit){
-      existing.title=title; existing.text=text; existing.image=img;
-    } else {
-      t.notes.push({id:uuid(),title,text,image:img,ts:Date.now()});
-    }
-    persist(); dbUpdateTopic(t); renderIdeaCards(); renderIdeaCreate(); play('success');
-    toast(isEdit?'Карточка обновлена':'Карточка добавлена',{icon:'check'});
-  });
-  setTimeout(()=>$('#nc-text').focus(),60);
 }
 /* ---------- Хранитель канона: правила мира и состав ---------- */
 function canonOf(t){ t.canon=t.canon||{}; t.canon.rules=t.canon.rules||[]; t.canon.cast=t.canon.cast||[]; t.canon.violations=t.canon.violations||[]; return t.canon; }
@@ -1529,7 +1473,6 @@ async function exportBook(){
   downloadBlob(new Blob([html],{type:'text/html'}),'tea-book-'+new Date().toISOString().slice(0,10)+'.html');
   toast('Книга скачана — тёмная тема внутри',{icon:'book',dur:6000}); play('success');
 }
-/* ---------- кнопка книги в ящике ---------- */
 function drawerBackupButtons(){
   const d=$('#drawer'); if(!d) return;
   const host=d.querySelector('.d-body')||d;
@@ -1545,10 +1488,15 @@ function drawerBackupButtons(){
     host.appendChild(r2);
     r2.querySelector('#book-btn').addEventListener('click',exportBook);
   }
+  if(!document.getElementById('vk-import-btn')){
+    const r3=document.createElement('div'); r3.className='btn-row'; r3.style.marginTop='8px';
+    r3.innerHTML='<button class="btn btn-soft btn-sm" id="vk-import-btn">'+icon('download',14)+' Импорт из ВК-архива (.json)</button>';
+    host.appendChild(r3);
+    r3.querySelector('#vk-import-btn').addEventListener('click',vkImportPick);
+  }
 }
 const _renderDrawerBtns=renderDrawer;
 renderDrawer=function(){ _renderDrawerBtns(); drawerBackupButtons(); };
-
 /* ---------- ОДНА КНОПКА «ИНСТРУМЕНТЫ» ВМЕСТО ГИРЛЯНДЫ ---------- */
 Object.assign(IC,{
   menu:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
@@ -1563,9 +1511,19 @@ function toolsMenu(anchor){
     {icon:'help',label:'Справка и горячие клавиши',fn:openHelp}
   ];
   if(!isStandalone()) items.push({icon:'install',label:'Установить как приложение',fn:installApp});
+  if(window.matchMedia('(max-width:760px)').matches){ const p=window.__hdr||hdrPick(); if(p.spark) items.push({icon:'spark',label:'Суфлёр: вкл/выкл',fn:()=>p.spark.click()}); }
   items.push({icon:'users',label:'Переключить вход: '+(acctActive()||'не выбран'),fn:()=>acctMenu(anchor)});
   items.push({icon:'sliders',label:'Настройки, копии и синхронизация',fn:()=>{ const s=document.querySelector('#app-header [data-action="settings"]'); if(s) s.click(); }});
   openMenu(anchor,items);
+}
+function hdrPick(){
+  const h=$('#app-header'); if(!h) return {};
+  const keep=new Set(['tools-menu','settings']);
+  const rest=[...h.querySelectorAll('.icon-btn')].filter(b=>!keep.has(b.dataset.action||''));
+  const by=re=>rest.find(b=>re.test((b.title||'')+' '+(b.dataset.action||'')));
+  return { sound:by(/звук|sound|mute|volume/i)||rest[0]||null,
+           theme:by(/тем|theme|режим/i)||rest[1]||null,
+           spark:by(/суфл|spark|ии|ai/i)||rest[2]||null };
 }
 const _renderHeaderToolsMenu=renderHeader;
 renderHeader=function(){
@@ -1578,7 +1536,12 @@ renderHeader=function(){
     b.title='Инструменты'; b.innerHTML=icon('menu',19);
     h.insertBefore(b,anchor);
   }
+  window.__hdr=hdrPick();
+  const mob=window.matchMedia('(max-width:760px)').matches;
+  ['sound','theme','spark'].forEach(k=>{ const b=window.__hdr[k]; if(b) b.style.display=mob?'none':''; });
 };
+window.addEventListener('resize',debounce(()=>renderHeader(),200));
+
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-action="tools-menu"]'); if(!el) return;
   toolsMenu(el);
@@ -2049,33 +2012,159 @@ function openEditFull(m){
   efFit(); if(window.visualViewport) window.visualViewport.addEventListener('resize',efFit);
   setTimeout(()=>ta.focus(),80);
 }
-/* ---------- компактная галерея на телефоне: метим реальные узлы ---------- */
+/* ---------- компактная галерея (финальная): только телефон, всё инлайном ---------- */
+Object.assign(IC,{ bookmarkPlus:'<path d="M6 3h12v18l-6-4-6 4z"/><path d="M12 8v6M9 11h6"/>' });
+const isNarrowGC=()=>window.matchMedia('(max-width:760px)').matches;
 const _renderGalleryGC=renderGallery;
 renderGallery=function(){
   _renderGalleryGC();
-  if(ui.view!=='gallery') return;
-  const main=$('#main'); const hero=main&&main.firstElementChild;
-  if(hero){
-    hero.classList.add('gc-hero');
-    const stats=hero.lastElementChild;
-    if(stats){ stats.classList.add('gc-stats'); Array.from(stats.children).forEach(c=>c.classList.add('gc-stat')); }
-  }
-  const tb=document.querySelector('.toolbar');
-  if(tb){
-    const sw=tb.querySelector('.search-wrap'); if(sw) sw.classList.add('gc-search');
-    const sel=tb.querySelector('select'); if(sel) sel.classList.add('gc-sort');
-    const nb=tb.querySelector('.btn-primary'); if(nb) nb.classList.add('gc-new');
-  }
-};
-/* ---------- компактная галерея v2: метим строки целиком ---------- */
-const _renderGalleryGC2=renderGallery;
-renderGallery=function(){
-  _renderGalleryGC2();
-  if(ui.view!=='gallery') return;
+  if(ui.view!=='gallery'||!isNarrowGC()) return;
   const main=$('#main');
-  const tb=document.querySelector('.toolbar');
-  if(tb) tb.classList.add('gc-bar');
-  const vb=document.getElementById('views-bar'); if(vb) vb.classList.add('gc-views');
+  const hero=main.firstElementChild;
+  if(hero&&hero.lastElementChild){
+    const stats=hero.lastElementChild;
+    stats.style.cssText+=';display:flex;flex-wrap:nowrap;gap:6px;overflow:visible';
+    Array.from(stats.children).forEach(c=>{
+      c.style.cssText+=';flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px';
+      const b=c.querySelector('b'), s=c.querySelector('span');
+      if(b) b.style.cssText+=';font-size:clamp(13px,4.6vw,17px);line-height:1.1;white-space:nowrap';
+      if(s) s.style.cssText+=';font-size:11px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%';
+    });
+  }
+  const sw=main.querySelector('.search-wrap'), sel=main.querySelector('select'), nb=main.querySelector('.btn-primary');
+  const vb=document.getElementById('views-bar');
+  if(sw&&sel&&nb){
+    const old=document.getElementById('gc-row'); if(old) old.remove();
+    const row=document.createElement('div'); row.id='gc-row';
+    row.style.cssText='display:flex;flex-wrap:nowrap;align-items:stretch;gap:8px;margin:12px 0;max-width:100%;overflow-x:auto;scrollbar-width:none';
+    const CELL=';flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:9px 4px;margin:0;border-radius:14px;position:relative;overflow:hidden';
+    const SKIN=';background:var(--surface2);border:1px solid var(--line)';
+    const CAP='font-size:9.5px;font-weight:800;letter-spacing:.3px;line-height:1;color:var(--ink3)';
+    const inp=sw.querySelector('input'), sico=sw.querySelector('svg');
+    sw.style.cssText+=CELL+SKIN;
+    if(sico) sico.style.cssText+=';position:static;transform:none;margin:0;color:var(--ink2)';
+    const scap=document.createElement('span'); scap.style.cssText=CAP; scap.textContent='поиск'; sw.appendChild(scap);
+    if(inp){
+      inp.style.cssText+=';position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0 12px;border:none;border-radius:14px;background:var(--surface);color:var(--ink);font-size:14px';
+      sw.addEventListener('focusin',()=>{ inp.style.opacity='1'; scap.style.display='none'; if(sico) sico.style.display='none'; sw.style.flex='2.2 1 0'; },{capture:true});
+      sw.addEventListener('focusout',()=>{ inp.style.opacity='0'; scap.style.display=''; if(sico) sico.style.display=''; sw.style.flex='1 1 0'; },{capture:true});
+    }
+    const sc=document.createElement('div');
+    sc.style.cssText=CELL+SKIN;
+    sc.innerHTML=icon('down',17)+'<span style="'+CAP+'">порядок</span>';
+    sel.style.cssText+=';position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;border:none';
+    sel.title='Порядок сортировки';
+    sc.appendChild(sel);
+    nb.style.cssText+=CELL+';border:none;color:#fff';
+    nb.innerHTML=icon('plus',18)+'<span style="'+CAP+';color:#fff">новая</span>';
+    nb.title='Новая тема';
+    row.append(sw,sc,nb);
+    if(vb){
+      const lb=vb.querySelector('.vb-label'); if(lb) lb.remove();
+      const sv=vb.querySelector('[data-action="view-save"]');
+      if(sv){
+        sv.style.cssText+=CELL+SKIN;
+        sv.innerHTML=icon('bookmarkPlus',17)+'<span style="'+CAP+'">вид+</span>';
+        sv.title='Сохранить текущий вид';
+        row.appendChild(sv);
+      }
+      vb.querySelectorAll('.chip').forEach(c=>{ c.style.cssText+=';flex:1 1 auto;min-width:0;margin:0'; row.appendChild(c); });
+      vb.remove();
+    }
+    const st=Array.from(main.querySelectorAll('button')).find(b=>/^Все\b/.test((b.textContent||'').trim()));
+    if(st&&st.parentElement) main.insertBefore(row,st.parentElement); else main.appendChild(row);
+  }
   const allBtn=Array.from(main.querySelectorAll('button')).find(b=>/^Все\b/.test((b.textContent||'').trim()));
-  if(allBtn&&allBtn.parentElement) allBtn.parentElement.classList.add('gc-status');
+  if(allBtn&&allBtn.parentElement){
+    const r=allBtn.parentElement;
+    r.style.cssText+=';display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;scrollbar-width:none;margin-top:4px';
+    Array.from(r.children).forEach(c=>{ c.style.cssText+=';flex:0 0 auto'; });
+  }
+  const tb=main.querySelector('.toolbar');
+  if(tb&&!tb.children.length) tb.style.display='none';
 };
+window.addEventListener('resize',debounce(()=>{ if(ui.view==='gallery') renderGallery(); },220));
+/* ---------- дефолтные creds: новые контексты (PWA) не просят ключи заново ---------- */
+const TEA_DEFAULT_CREDS={
+  url:'hhttps://rinwlgqnqmolvlopzpxh.supabase.co',
+  key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJpbndsZ3FucW1vbHZsb3B6cHhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1ODkyMjUsImV4cCI6MjExMzE2NTIyNX0.ZE1VHOy8CTAIVJHakIW-JOPXDLlO_AFi2yWTfhUjwwY'
+};
+window.addEventListener('load',()=>{
+  let tries=0;
+  const t=setInterval(()=>{
+    tries++;
+    if(cloud.creds&&cloud.creds.url&&cloud.creds.key){ clearInterval(t); return; }
+    if(!window.supabase||!supabase.createClient){ if(tries>40) clearInterval(t); return; }
+    if(!TEA_DEFAULT_CREDS.key||TEA_DEFAULT_CREDS.key.indexOf('ВСТАВЬ')===0){ clearInterval(t); return; }
+    clearInterval(t);
+    cloud.creds={url:TEA_DEFAULT_CREDS.url,key:TEA_DEFAULT_CREDS.key};
+    acctReclient();
+    cloud.client.auth.getSession().then(({data})=>{
+      if(data&&data.session) cloudProceed(false); else authModal();
+    });
+  },300);
+});
+/* ---------- импорт ВК-архива: альбомы + комментарии ---------- */
+if(!prefs.vkMap) prefs.vkMap={};
+function vkImportPick(){
+  pickFile('application/json,.json',async f=>{
+    let j; try{ j=JSON.parse(await f.text()); }catch(e){ toast('Файл не читается как JSON',{icon:'warning'}); play('error'); return; }
+    const list=Array.isArray(j)?j:(j.topics||[]);
+    if(!list.length){ toast('В файле нет тем',{icon:'warning'}); play('error'); return; }
+    vkMapDialog(list);
+  });
+}
+function vkMapDialog(list){
+  const authors=[...new Set(list.flatMap(t=>(t.messages||[]).map(m=>m.vkAuthor||'').filter(Boolean)))];
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog"><div class="dlg-head"><h3>${icon('download',18)} Импорт из ВК: ${list.length} тем</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body thin-scroll">
+      <div class="d-note">Кто есть кто в комментариях. Выбор запомнится для следующих импортов.</div>
+      ${authors.length?authors.map(a=>`<div class="field"><label>${esc(a)}</label><select class="select" data-vk="${esc(a)}">
+        <option value="a" ${(prefs.vkMap[a]||'')==='a'?'selected':''}>${esc(state.profiles.a.name)}</option>
+        <option value="b" ${prefs.vkMap[a]==='b'?'selected':''}>${esc(state.profiles.b.name)}</option>
+        <option value="skip" ${prefs.vkMap[a]==='skip'?'selected':''}>Не импортировать</option></select></div>`).join(''):'<div class="d-note">Комментариев нет — импортируются только фото-альбомы.</div>'}
+      <div class="switch-row"><span>Пропускать темы с совпадающим названием</span><button class="switch on" id="vk-skip" role="switch" aria-checked="true"></button></div>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="vk-go">${icon('check',15)} Импортировать</button></div></div></div>`;
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  root.querySelector('[data-scrim]').addEventListener('click',e=>{ if(e.target.hasAttribute('data-scrim')) closeModal(); });
+  const sw=root.querySelector('#vk-skip');
+  sw.addEventListener('click',()=>{ const on=!sw.classList.contains('on'); sw.classList.toggle('on',on); sw.setAttribute('aria-checked',String(on)); });
+  root.querySelector('#vk-go').addEventListener('click',()=>{
+    const map={}; root.querySelectorAll('[data-vk]').forEach(s=>{ map[s.dataset.vk]=s.value; });
+    prefs.vkMap=Object.assign(prefs.vkMap,map); LS.set(K.prefs,prefs);
+    const skip=sw.classList.contains('on');
+    closeModal(); vkRun(list,map,skip);
+  });
+}
+async function vkRun(list,map,skip){
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim"><div class="dialog"><div class="dlg-head"><h3>${icon('download',18)} Импорт из ВК</h3></div>
+    <div class="dlg-body"><div class="import-meta" id="vk-prog">Начинаю…</div></div></div></div>`;
+  const prog=root.querySelector('#vk-prog');
+  let tCount=0,mCount=0;
+  for(let i=0;i<list.length;i++){
+    const t=list[i];
+    const title=String(t.title||'Без названия').trim();
+    prog.textContent='Тема '+(i+1)+'/'+list.length+' · '+title;
+    if(skip&&state.topics.some(x=>(x.title||'').trim().toLowerCase()===title.toLowerCase())) continue;
+    const tid=uuid();
+    const mm=(t.messages||[]).filter(m=>m.body);
+    const base=mm.length?Math.min(...mm.map(m=>m.ts||0)):Date.now();
+    const msgs=[];
+    if(t.cover) msgs.push({id:uuid(),topicId:tid,author:'a',body:'',image:t.cover,ts:(base||Date.now())-1000});
+    mm.forEach(m=>{
+      const who=map[m.vkAuthor||'']||'a'; if(who==='skip') return;
+      msgs.push({id:uuid(),topicId:tid,author:who,body:m.body,ts:m.ts||((base||Date.now())+msgs.length*1000)});
+    });
+    if(!msgs.length) continue;
+    const topic={id:tid,title,desc:'Импортировано из ВК',cover:t.cover||'',status:'active',stage:'fic',notes:[],pins:{},sort:state.topics.length,createdAt:Date.now()};
+    state.topics.push(topic); state.messages.push(...msgs);
+    persist(); dbInsertTopic(topic); dbInsertMsgs(msgs);
+    tCount++; mCount+=msgs.length;
+    await new Promise(r=>setTimeout(r,40));
+  }
+  closeModal(); renderGallery(); goGallery();
+  toast('Импортировано тем: '+tCount+', сообщений: '+mCount,{icon:'check',dur:7000}); play('success');
+}
