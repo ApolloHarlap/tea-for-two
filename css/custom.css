@@ -253,56 +253,23 @@ body{overflow-x:clip}
 .ef-names{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface2)}
 .ef-name{border:1px solid var(--line2);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer}
 .ef-name:hover{border-color:var(--caramel);color:var(--ink)}
-/* ---------- правка: строка замены и чипы имён ---------- */
-.ef-replace{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
-.ef-replace .input{flex:1;padding:8px 12px;font-size:14px}
-.ef-replace .mini-btn{flex:none;font-weight:800;font-size:12px;padding:6px 9px}
-.ef-names{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface2)}
-.ef-name{border:1px solid var(--line2);background:var(--surface);color:var(--ink2);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer}
-.ef-name:hover{border-color:var(--caramel);color:var(--ink)}
-/* ---------- компактная галерея ---------- */
-.gc-hero{padding:16px 14px !important}
-.gc-hero h1{font-size:22px !important}
-.gc-hero p{font-size:13px !important;margin-top:6px !important}
-.gc-stats{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;gap:6px !important;margin-top:10px !important}
-.gc-stat{flex:1;min-width:0;padding:6px 10px !important}
-.gc-stat b{font-size:15px !important}
-.gc-stat span{font-size:11px !important}
+/* ---------- страховка от растягивания документа ---------- */
+html,body{overflow-x:hidden !important;max-width:100%}
+#main{overflow-x:clip}
+#gc-row{max-width:100%}
+#gc-row>*{min-width:0 !important}
+#gc-row select{min-width:46px !important;width:46px !important}
+@media (max-width:760px){ #app-header .icon-btn{width:38px;height:38px} }
+/* ---------- мобильный тред: без подвала, композер приколочен ---------- */
 @media (max-width:760px){
-  .gc-search .input{width:46px;padding:8px 8px 8px 34px;color:transparent;caret-color:var(--ink);transition:width .2s}
-  .gc-search .input::placeholder{color:transparent}
-  .gc-search:focus-within .input{width:100%;flex:1;color:var(--ink)}
-  .gc-search:focus-within .input::placeholder{color:var(--ink3)}
-  .gc-sort{width:46px;color:transparent;padding:8px 26px 8px 8px}
-  .gc-sort:focus{width:auto;color:var(--ink)}
-  #views-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-  #views-bar::-webkit-scrollbar{display:none}
-  .gc-new{padding:10px 16px !important;font-size:14px !important}
+  #footer{display:none}
+  *:has(> #composer-ta){
+    position:fixed;left:0;right:0;bottom:0;z-index:42;margin:0;
+    background:var(--headerbg);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    border-top:1px solid var(--line);
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));
+  }
+  #composer-ta{max-height:34vh !important;overflow-y:auto}
+  .thread-cols{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))}
 }
-/* ---------- компактная галерея v2: ничего не рвётся за край ---------- */
-@media (max-width:760px){
-  /* 1. сводка: одна строка, при нехватке — горизонтальный скролл, без обрезки */
-  .gc-stats{overflow-x:auto;flex-wrap:nowrap !important;scrollbar-width:none;padding-bottom:2px}
-  .gc-stats::-webkit-scrollbar{display:none}
-  .gc-stat{flex:0 0 auto !important}
-  .gc-stat span{white-space:nowrap}
-  /* 2. лупа + сортировка + плюс в одну строку */
-  .gc-bar{flex-wrap:nowrap !important;gap:6px !important;align-items:stretch}
-  .gc-search{flex:0 0 46px !important}
-  .gc-search:focus-within{flex:1 1 auto !important}
-  .gc-sort{flex:0 0 46px !important;width:46px !important;color:transparent;padding:8px 26px 8px 8px}
-  .gc-sort:focus{flex:1 1 auto !important;width:auto !important;color:var(--ink)}
-  .gc-new{flex:0 0 46px !important;padding:10px !important;font-size:0 !important;justify-content:center}
-  .gc-new svg{width:18px;height:18px}
-  /* 3. виды: одна прокручиваемая строка, ярлык и «сохранить» — иконками */
-  .gc-views{flex-wrap:nowrap !important;overflow-x:auto;scrollbar-width:none;gap:6px !important}
-  .gc-views::-webkit-scrollbar{display:none}
-  .gc-views .vb-label{font-size:0 !important;gap:0}
-  .gc-views .vb-label svg{width:16px;height:16px}
-  .gc-views [data-action="view-save"]{font-size:0 !important;padding:8px 10px !important}
-  .gc-views [data-action="view-save"] svg{width:16px;height:16px}
-  /* 4. Все / В работе / Архив — одна строка со скроллом */
-  .gc-status{display:flex !important;flex-wrap:nowrap !important;overflow-x:auto;gap:6px !important;scrollbar-width:none}
-  .gc-status::-webkit-scrollbar{display:none}
-  .gc-status .chip{flex:0 0 auto !important}
-}
+#app-header .unread-total{pointer-events:auto;cursor:pointer}
