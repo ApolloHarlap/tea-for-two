@@ -74,7 +74,7 @@ function renderRich(text, q){
     : highlightRaw(p, q)
   ).join('').replace(/\n/g,'<br>');
 }
-const COLLAPSE_AT = 2600;
+const COLLAPSE_AT = 1200;
 
 /* ---------- оформление выделения ---------- */
 const FMT_MARKS = {bold:'**', italic:'*', under:'__', strike:'~~'};
