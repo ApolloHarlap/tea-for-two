@@ -311,7 +311,11 @@ function attKind(v){ if(!v) return ''; if(isFileAtt(v)) return 'file'; if(v.star
 function pinState(t,id){ return (t&&t.pins&&t.pins[id]&&t.pins[id].s)||''; }
 function boardItems(){
   const t=topicById(ui.topicId); if(!t) return [];
-  return topicMsgs(t.id).filter(m=>m.image).map(m=>({m:m,kind:attKind(m.image),st:pinState(t,m.id),o:(t.pins&&t.pins[m.id]&&t.pins[m.id].o)||0}));
+  return topicMsgs(t.id).filter(m=>{
+    if(m.image) return true;
+    if(m.body){ const st=pinState(t,m.id); if(st==='pin') return true; }
+    return false;
+  }).map(m=>({m:m,kind:m.image?attKind(m.image):'text',st:pinState(t,m.id),o:(t.pins&&t.pins[m.id]&&t.pins[m.id].o)||0}));
 }
 function setPinState(id,s){
   const t=topicById(ui.topicId); if(!t) return;
@@ -345,7 +349,10 @@ async function attachDoc(file){
 function tileHTML(x){
   const m=x.m, p=P(m.author), sel=boardSel.has(m.id);
   let thumb;
-  if(x.kind==='file'){
+  if(x.kind==='text'){
+    const preview=oneLine(m.body||'',60);
+    thumb=`<button class="pb-text" data-action="board-jump" data-id="${m.id}" title="Перейти к сообщению"><span>${esc(preview)}</span><small>${esc(p.emoji)} ${esc(p.name)} · ${timeHM(m.ts)}</small></button>`;
+  } else if(x.kind==='file'){
     const f=fileMeta(m.image)||{n:'файл'};
     thumb=`<button class="pb-file" data-action="file-dl" data-id="${m.id}" title="Скачать ${esc(f.n)}">${icon('file',22)}<i>${esc(fileExt(f.n))}</i></button>`;
   } else if(x.kind==='art'){
@@ -553,7 +560,7 @@ window.addEventListener('resize',debounce(()=>{ if(ui.view==='thread'){ mountBoa
 const _msgHTMLPin=msgHTML;
 msgHTML=function(m){
   let s=_msgHTMLPin(m);
-  if(m && m.image && s.indexOf('<div class="msg-actions">')>=0){
+  if(m && (m.image||m.body) && s.indexOf('<div class="msg-actions">')>=0){
     const t=topicById(m.topicId); const st=pinState(t,m.id);
     if(st==='pin') s=s.replace('<div class="msg ','<div class="msg is-pinned ');
     s=s.replace('<div class="msg-actions">','<div class="msg-actions">'+
@@ -1629,13 +1636,19 @@ function wdUp(){
   }
 }
 function wdSchedule(){ clearTimeout(wdTimer); wdTimer=setTimeout(wdProbe, cloudDown?WD_STEPS[wdStep]:5000); }
+function wdIsAuthErr(e){
+  if(!e) return false;
+  const s=e.status||e.statusCode||0;
+  const m=String(e.message||e.error_description||'');
+  return s===401||s===403||e.code==='PGRST301'||/invalid api key|jwt|permission denied|row-level security/i.test(m);
+}
 function wdProbe(){
   if(!cloud.client || wdProbing){ wdSchedule(); return; }
   wdProbing=true;
   const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('wd timeout')),8000));
   Promise.race([cloud.client.from('profiles').select('id').limit(1), timeout])
     .then(r=>{ if(r.error) throw r.error; wdUp(); })
-    .catch(()=>wdDown())
+    .catch(e=>{ if(wdIsAuthErr(e)) wdDown(); })
     .finally(()=>{ wdProbing=false; wdSchedule(); });
 }
 wdSchedule();
@@ -1834,17 +1847,19 @@ function renderIdeaCards(){
   const t=topicById(ui.topicId); const grid=$('#ib-grid'); if(!grid) return;
   if(!t.notes||!t.notes.length){ grid.innerHTML='<div class="ib-empty">Пока пусто. Создай первую карточку ниже.</div>'; return; }
   grid.innerHTML=t.notes.map((n,i)=>`
-    <div class="ib-card st-${n.color||'plain'} sh-${n.shape||'plain'}" data-nid="${n.id}">
-      <div class="ib-kind">${icon('edit',12)} карточка ${i+1} из ${t.notes.length}</div>
-      ${n.title?`<h4>${esc(n.title)}</h4>`:''}
-      ${n.image?`<img class="ib-img" src="${esc(n.image)}" data-action="lightbox" data-src="${esc(n.image)}" alt="">`:''}
-      ${n.text?`<div class="ib-text">${esc(n.text)}</div>`:''}
-      <div class="ib-meta">${dateShort(n.ts)}</div>
-      <div class="ib-acts">
-        <button class="mini-btn" data-action="note-edit" data-id="${n.id}" title="Редактировать">${icon('edit',14)}</button>
-        <button class="mini-btn" data-action="note-up" data-id="${n.id}" title="Выше">${icon('up',14)}</button>
-        <button class="mini-btn" data-action="note-down" data-id="${n.id}" title="Ниже">${icon('down',14)}</button>
-        <button class="mini-btn danger" data-action="note-del" data-id="${n.id}" title="Удалить">${icon('trash',14)}</button>
+    <div class="ib-card st-${n.color||'plain'} sh-${n.shape||'plain'}${n.image?' ib-hasbg':''}" data-nid="${n.id}"${n.image?` style="background-image:url('${esc(n.image)}')"`:''}>
+      <div class="ib-glass">
+        <div class="ib-kind">${icon('edit',12)} карточка ${i+1} из ${t.notes.length}</div>
+        ${n.title?`<h4>${esc(n.title)}</h4>`:''}
+        ${n.text?`<div class="ib-text">${esc(n.text)}</div>`:''}
+        <div class="ib-meta">${dateShort(n.ts)}</div>
+        <div class="ib-acts">
+          ${n.image?`<button class="mini-btn" data-action="lightbox" data-src="${esc(n.image)}" title="Открыть фото">${icon('image',14)}</button>`:''}
+          <button class="mini-btn" data-action="note-edit" data-id="${n.id}" title="Редактировать">${icon('edit',14)}</button>
+          <button class="mini-btn" data-action="note-up" data-id="${n.id}" title="Выше">${icon('up',14)}</button>
+          <button class="mini-btn" data-action="note-down" data-id="${n.id}" title="Ниже">${icon('down',14)}</button>
+          <button class="mini-btn danger" data-action="note-del" data-id="${n.id}" title="Удалить">${icon('trash',14)}</button>
+        </div>
       </div>
     </div>`).join('');
 }
@@ -2168,3 +2183,173 @@ async function vkRun(list,map,skip){
   closeModal(); renderGallery(); goGallery();
   toast('Импортировано тем: '+tCount+', сообщений: '+mCount,{icon:'check',dur:7000}); play('success');
 }
+/* ---------- доска не отпускает: чужая перерисовка не уводит в чат ---------- */
+(function(){
+  const keepBoard=()=>{ if(!document.querySelector('#ib-grid')) openIdeaBoard(); };
+  const baseThread=renderThread;
+  renderThread=function(sb){
+    if(ui.view==='board'){ keepBoard(); return; }
+    return baseThread.apply(this,arguments);
+  };
+  const baseReader=renderReaderPage;
+  renderReaderPage=function(t){
+    if(ui.view==='board'){ keepBoard(); return; }
+    return baseReader.apply(this,arguments);
+  };
+})();
+/* ---------- очередь подписки: телефон ляжет в push_subs даже после сетевого сбоя ---------- */
+const PUSH_PENDING_KEY='tea-push-pending';
+function pushPendingSave(j){ try{ localStorage.setItem(PUSH_PENDING_KEY, JSON.stringify(j)); }catch(e){} }
+function pushPendingLoad(){ try{ return JSON.parse(localStorage.getItem(PUSH_PENDING_KEY)||'null'); }catch(e){ return null; } }
+function pushPendingClear(){ try{ localStorage.removeItem(PUSH_PENDING_KEY); }catch(e){} }
+async function pushFlushPending(){
+  if(!cloud.client||!cloud.userEmail) return;
+  const j=pushPendingLoad(); if(!j||!j.endpoint) return;
+  const {error}=await cloud.client.from('push_subs').upsert({endpoint:j.endpoint,owner:cloud.userEmail,p256dh:j.keys&&j.keys.p256dh,auth:j.keys&&j.keys.auth});
+  if(!error) pushPendingClear();
+}
+const _pushSubscribeQueue=pushSubscribe;
+pushSubscribe=async function(){
+  const r=await _pushSubscribeQueue();
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const sub=await reg.pushManager.getSubscription();
+    if(sub) pushPendingSave(sub.toJSON());
+    await pushFlushPending();
+  }catch(e){}
+  return r;
+};
+const _wdUpFlush=wdUp;
+wdUp=function(){ const r=_wdUpFlush.apply(this,arguments); pushFlushPending(); return r; };
+const _cloudProceedFlush=cloudProceed;
+cloudProceed=async function(){ const r=await _cloudProceedFlush.apply(this,arguments); pushFlushPending(); return r; };
+window.addEventListener('online',()=>pushFlushPending());
+window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
+/* ---------- возврат полоски полотна: v4, репарентинг в body ---------- */
+(function(){
+  let last=null, home=null;
+  const PROPS=['display','opacity','visibility','transform','position','top','left','right','width','z-index','margin'];
+  const barShow=b=>{
+    if(!home&&b.parentElement!==document.body) home={parent:b.parentElement,next:b.nextSibling};
+    if(b.parentElement!==document.body) document.body.appendChild(b);
+    const hdr=document.querySelector('#app-header');
+    const hh=(hdr&&hdr.getBoundingClientRect().height)||0;
+    b.style.setProperty('position','fixed','important');
+    b.style.setProperty('top',Math.round(hh)+'px','important');
+    b.style.setProperty('left','0','important');
+    b.style.setProperty('right','0','important');
+    b.style.setProperty('width','100%','important');
+    b.style.setProperty('z-index','80','important');
+    b.style.setProperty('display','flex','important');
+    b.style.setProperty('opacity','1','important');
+    b.style.setProperty('visibility','visible','important');
+    b.style.setProperty('transform','none','important');
+  };
+  const barFree=b=>{
+    PROPS.forEach(p=>b.style.removeProperty(p));
+    if(home&&b.parentElement===document.body){
+      const nx=(home.next&&home.next.parentElement===home.parent)?home.next:null;
+      home.parent.insertBefore(b,nx); home=null;
+    }
+  };
+  document.addEventListener('scroll',e=>{
+    if(ui.view!=='thread') return;
+    const b=document.querySelector('.thread-top'); if(!b) return;
+    const t=e.target;
+    const y=(t===document||t===window||t===document.documentElement)?window.scrollY:(t.scrollTop||0);
+    if(last===null){ last=y; return; }
+    const dy=y-last; last=y;
+    if(dy<-6) barShow(b); else if(dy>6) barFree(b);
+  },true);
+  const baseRR=renderReaderPage;
+  renderReaderPage=function(t){ last=null; home=null; return baseRR.apply(this,arguments); };
+})();
+/* ---------- кнопка «В начало» для развёрнутых длинных сообщений (v2) ---------- */
+(function(){
+  const base=msgHTML;
+  msgHTML=function(m){
+    const html=base(m);
+    const long=(m.body||'').length>COLLAPSE_AT;
+    const expanded=ui.expanded&&ui.expanded.has(m.id);
+    if(long&&expanded&&html.indexOf('msg-jump-top')<0&&html.indexOf('Свернуть</button>')>=0){
+      return html.replace('Свернуть</button>',
+        'Свернуть</button><button class="msg-jump-top" data-action="msg-jump-top" data-id="'+m.id+'" title="В начало сообщения">'+icon('up',14)+' В начало</button>');
+    }
+    return html;
+  };
+})();
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-action="msg-jump-top"]');
+  if(!b) return;
+  const el=document.querySelector('.msg[data-id="'+b.dataset.id+'"]');
+  if(el) el.scrollIntoView({block:'start',behavior:'smooth'});
+});
+/* ---------- возврат на доску после F5: проверяем сохранённый ID при загрузке ---------- */
+(function(){
+  const saved=LS.get('tea4two.board','');
+  if(!saved) return;
+  let tries=0;
+  const t=setInterval(()=>{
+    tries++;
+    if(ui.view==='board'){ clearInterval(t); return; }
+    if(state.topics.length && topicById(saved)){
+      clearInterval(t);
+      ui.topicId=saved;
+      openIdeaBoard();
+    }
+    if(tries>40) clearInterval(t);
+  },500);
+})();
+/* ---------- доска: мороз через MutationObserver (независимо от обёрток) ---------- */
+(function(){
+  const srcOf=(card)=>{
+    const img=card.querySelector('.ib-img')||card.querySelector('img');
+    if(img){ const s=img.getAttribute('src'); if(s) return {src:s, img}; }
+    const bg=card.style.backgroundImage;
+    if(bg){ const m=bg.match(/url\(["']?(.*?)["']?\)/); if(m&&m[1]) return {src:m[1], img:null}; }
+    return null;
+  };
+  const enhance=(card)=>{
+    const info=srcOf(card); if(!info) return;
+    if(info.img){
+      card.classList.add('ib-hasbg');
+      card.style.backgroundImage='url("'+info.src+'")';
+      card.style.backgroundSize='cover'; card.style.backgroundPosition='center';
+      info.img.remove();
+    }
+    card.style.position='relative'; card.style.overflow='hidden';
+    let frost=card.querySelector(':scope > .ib-frost');
+    if(!frost){
+      frost=document.createElement('div'); frost.className='ib-frost';
+      frost.style.cssText='position:absolute;inset:-12px;z-index:0;pointer-events:none;background-image:url("'+info.src+'");background-size:cover;background-position:center;filter:blur(6px) saturate(1.15) brightness(.95)';
+      card.insertBefore(frost,card.firstChild);
+      const scrim=document.createElement('div'); scrim.className='ib-scrim';
+      scrim.style.cssText='position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,15,13,.06) 0%,rgba(22,15,13,.30) 60%,rgba(22,15,13,.52) 100%)';
+      frost.appendChild(scrim);
+    }
+    const glass=card.querySelector('.ib-glass');
+    if(glass){ glass.style.position='relative'; glass.style.zIndex='1'; }
+    const txt=card.querySelector('.ib-text');
+    if(txt){
+      txt.style.cssText+=';display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;line-clamp:6;overflow:hidden';
+      if(!card.querySelector('.ib-more')){
+        requestAnimationFrame(()=>{
+          if(txt.scrollHeight>txt.clientHeight+2){
+            const b=document.createElement('button'); b.className='ib-more'; b.type='button'; b.textContent='развернуть';
+            b.style.cssText='display:block;width:100%;margin:6px 0 0;padding:6px 0;background:transparent;border:none;border-top:1px dashed rgba(255,255,255,.3);color:#fff;opacity:.75;font:inherit;font-size:12px;cursor:pointer';
+            b.addEventListener('click',()=>{ const o=card.classList.toggle('ib-open'); txt.style.display=o?'block':'-webkit-box'; b.textContent=o?'свернуть':'развернуть'; });
+            txt.insertAdjacentElement('afterend',b);
+          }
+        });
+      }
+    }
+  };
+  const grid=document.getElementById('ib-grid');
+  if(grid){
+    const obs=new MutationObserver(()=>{ grid.querySelectorAll('.ib-card').forEach(enhance); });
+    obs.observe(grid,{childList:true,subtree:true});
+    grid.querySelectorAll('.ib-card').forEach(enhance);
+  }
+  const origOpen=openIdeaBoard;
+  openIdeaBoard=function(){ origOpen(); setTimeout(()=>{ const g=document.getElementById('ib-grid'); if(g) g.querySelectorAll('.ib-card').forEach(enhance); },100); };
+})();
