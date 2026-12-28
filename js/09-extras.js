@@ -2101,7 +2101,7 @@ renderGallery=function(){
 window.addEventListener('resize',debounce(()=>{ if(ui.view==='gallery') renderGallery(); },220));
 /* ---------- дефолтные creds: новые контексты (PWA) не просят ключи заново ---------- */
 const TEA_DEFAULT_CREDS={
-  url:'hhttps://rinwlgqnqmolvlopzpxh.supabase.co',
+  url:'https://rinwlgqnqmolvlopzpxh.supabase.co',
   key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJpbndsZ3FucW1vbHZsb3B6cHhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1ODkyMjUsImV4cCI6MjExMzE2NTIyNX0.ZE1VHOy8CTAIVJHakIW-JOPXDLlO_AFi2yWTfhUjwwY'
 };
 window.addEventListener('load',()=>{
