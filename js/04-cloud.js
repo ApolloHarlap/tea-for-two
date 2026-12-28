@@ -51,14 +51,19 @@ async function connectCloud(url, key, silent=false){
     const {data:{session}}=await cloud.client.auth.getSession();
     if(!session){ cloud.needsLogin=true; renderHeader(); renderFooter(); if($('#drawer').classList.contains('show'))renderDrawer(); authModal(); return; }
     await cloudProceed(silent);
-  }catch(e){
-    cloud.client=null;
-    let msg='Не удалось подключиться. Проверьте URL, ключ и сеть.';
-    if(e&&(String(e.message||'').includes('relation')||e.code==='42P01'))msg='Проект отвечает, но таблиц нет — выполните SQL-скрипт.';
-    if(e&&e.message==='cdn')msg='Не загрузилась библиотека Supabase — проверьте интернет.';
-    if(!silent){toast(msg,{icon:'cloud',dur:7000});play('error');}
-    renderHeader();renderFooter();if($('#drawer').classList.contains('show'))renderDrawer();
-  }finally{
+}catch(e){
+  cloud.client=null;
+  let msg='Не удалось подключиться.';
+  const em=String(e.message||'');
+  if(/relation|42P01/i.test(em)) msg='Таблицы не найдены — выполните SQL-скрипт в настройках.';
+  else if(/invalid api key|jwt|PGRST301|permission denied/i.test(em)) msg='Ключ не принят — проверьте anon public key в настройках.';
+  else if(/network|fetch|failed to fetch/i.test(em)) msg='Сеть недоступна — проверьте интернет.';
+  else if(e.message==='cdn') msg='Не загрузилась библиотека Supabase — проверьте интернет.';
+  else msg='Не удалось подключиться: '+em.slice(0,80);
+  if(!silent){toast(msg,{icon:'cloud',dur:8000});play('error');}
+  renderHeader();renderFooter();if($('#drawer').classList.contains('show'))renderDrawer();
+}
+  finally{
     ui.connecting=false;
     const b=$('#sync-on'); if(b){b.disabled=false;b.innerHTML=icon('cloud',16)+' Подключить облако';}
   }
