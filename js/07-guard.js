@@ -36,9 +36,17 @@ function nightlyTick(){ const n=nightlyCfg(); if(!n.enabled)return; const b=nbBo
 async function nightlyBoot(){ await NB.open(); nightlyCfg(); nightlyTick(); setInterval(nightlyTick,60000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) nightlyTick(); }); }
 async function renderNightlyList(){
   const box=$('#nb-list'); if(!box)return;
+  if(prefs.nbOpen==null) prefs.nbOpen=false;
   if(!NB.ok){ box.innerHTML='<div class="d-note warn">IndexedDB недоступна в этом браузере — внутренние снимки не хранятся, работает только скачивание файла.</div>'; return; }
   const all=((await nbAll())||[]).sort((a,b)=>b.at-a.at);
-  box.innerHTML=all.length?all.map(s=>`<div class="snap-row"><span class="inf"><b>${stamp(s.at)} · ${esc(s.reason)}</b><small>${s.counts.t} тем · ${s.counts.m} сообщ.</small></span><button class="btn btn-soft btn-sm" data-nb-dl="${s.id}">${icon('download',13)}</button><button class="btn btn-soft btn-sm" data-nb-rs="${s.id}">Восстановить</button></div>`).join(''):'<div class="d-note">Снимков пока нет — первый появится в ближайший час копии или по кнопке «Копия сейчас».</div>';
+  const last=all[0];
+  const head=`<button class="nb-head" data-nb-toggle aria-expanded="${prefs.nbOpen?'true':'false'}" title="${prefs.nbOpen?'Свернуть список снимков':'Показать список снимков'}">
+    ${icon('moon',14)}<b>Ночные копии</b><span class="cnt">${all.length}</span>
+    <small>${last?'последняя: '+stamp(last.at)+' · '+last.counts.m+' сообщ.':'снимков пока нет'}</small>
+    <span class="nb-chev">${icon(prefs.nbOpen?'up':'down',14)}</span></button>`;
+  const items=all.length?all.map(s=>`<div class="snap-row"><span class="inf"><b>${stamp(s.at)} · ${esc(s.reason)}</b><small>${s.counts.t} тем · ${s.counts.m} сообщ.</small></span><button class="btn btn-soft btn-sm" data-nb-dl="${s.id}">${icon('download',13)}</button><button class="btn btn-soft btn-sm" data-nb-rs="${s.id}">Восстановить</button></div>`).join(''):'<div class="d-note">Снимков пока нет — первый появится в ближайший час копии или по кнопке «Копия сейчас».</div>';
+  box.innerHTML=head+`<div class="nb-items" ${prefs.nbOpen?'':'hidden'}>${items}</div>`;
+  box.querySelector('[data-nb-toggle]').addEventListener('click',()=>{ prefs.nbOpen=!prefs.nbOpen; LS.set(K.prefs,prefs); renderNightlyList(); });
   box.querySelectorAll('[data-nb-dl]').forEach(b=>b.addEventListener('click',()=>{ const s=all.find(x=>x.id===b.dataset.nbDl); if(s) downloadBlob(new Blob([JSON.stringify({app:'tea-for-two',version:1,exportedAt:s.at,profiles:s.data.profiles,topics:s.data.topics,messages:s.data.messages},null,2)],{type:'application/json'}),`tea-copy-${s.day}.json`); }));
   box.querySelectorAll('[data-nb-rs]').forEach(b=>b.addEventListener('click',()=>{ const s=all.find(x=>x.id===b.dataset.nbRs); if(!s)return;
     confirmModal({title:'Откатиться к снимку?',text:`Снимок от ${stamp(s.at)}: ${s.counts.m} сообщений. Текущее состояние сначала уйдёт в отдельный снимок — ничего не пропадёт.`,okLabel:'Восстановить',onOk:async()=>{
