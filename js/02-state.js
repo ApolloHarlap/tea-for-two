@@ -32,6 +32,26 @@ const msgById = id => state.messages.find(m=>m.id===id);
 const topicMsgs = id => state.messages.filter(m=>m.topicId===id).sort((a,b)=>a.ts-b.ts);
 const lastTs = id => { const mm = topicMsgs(id); return mm.length ? mm[mm.length-1].ts : 0; };
 
+/* ---------- «Рабочее»: локальный чат с программой ---------- */
+const WORK_ID = 'work-bot';
+const isLocalTopic = id => { if(!state) return false; const t = state.topics.find(x=>x.id===id); return !!(t && (t.local || t.bot)); };
+function ensureWorkTopic(){
+  if(!state) return null;
+  let dirty = false;
+  if(!state.profiles.bot){ state.profiles.bot = {name:'Рабочий', emoji:'🛠', color:'teal'}; dirty = true; }
+  let t = state.topics.find(x=>x.id===WORK_ID);
+  if(!t){
+    t = { id:WORK_ID, title:'Рабочее', desc:'Чат с программой: пришлите картинку — сохраню стикер и привяжу подсказку для вызова.', cover:'art:tea', sort:-100, createdAt:Date.now(), status:'active', stage:'fic', notes:[], pins:{}, local:true, bot:true, botPending:null };
+    state.topics.push(t);
+    state.messages.push({id:uuid(), topicId:WORK_ID, author:'bot', body:'Привет! Пришли картинку — сохраню её как стикер и привяжу подсказку для вызова. Команды: «список», «помощь».', image:'', ts:Date.now(), editedAt:null, reactions:{}, replyTo:null});
+    dirty = true;
+  } else {
+    t.local = true; t.bot = true;
+  }
+  if(dirty) persist();
+  return t;
+}
+
 /* ---------- демо-архив ---------- */
 function seedState(){
   const D = (d,h,m=0)=>{ const t=new Date(); t.setDate(t.getDate()-d); t.setHours(h,m,0,0); return t.getTime(); };

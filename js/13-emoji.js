@@ -35,11 +35,8 @@ function emojiPanelHTML(){
   const xhs = xhsList().map(e =>
     `<button type="button" class="ep-btn ep-xhs" data-emoji-pick=":xhs:${esc(e.id)}:" title="${esc(e.label)}" aria-label="${esc(e.label)}"><img src="${esc(e.src)}" alt="${esc(e.label)}" loading="lazy"></button>`
   ).join('');
-  const packs = Object.entries(STK_PACKS).map(([k,v]) =>
-    `<button type="button" class="ep-tab${k===stickerPack?' on':''}" data-sticker-pack="${k}">${esc(v)}</button>`).join('');
   const stickers = `<div class="ep-section ep-stickers">
     <div class="ep-title">Стикеры <span class="ep-hint">PNG / WebP / JPG · на этом устройстве</span></div>
-    <div class="ep-tabs">${packs}</div>
     <div class="ep-grid ep-sticker-grid" id="ep-sticker-grid"></div>
   </div>`;
   return `<div class="ep-section"><div class="ep-title">Базовые</div><div class="ep-grid">${base}</div></div>` +
@@ -107,9 +104,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- стикеры: локальная библиотека (IndexedDB) ---------- */
 const STK_DB = 'tea4two-stickers', STK_STORE = 'stickers', STK_LS = 'tea4two.stickers';
-const STK_PACKS = { personal:'Личные', work:'Рабочие' };
 let stickerCache = [];
-let stickerPack = (()=>{ try{ const p = LS.get(STK_LS + '.pack', 'personal'); return STK_PACKS[p] ? p : 'personal'; }catch(e){ return 'personal'; } })();
 
 function stkOpen(){
   return new Promise((res, rej)=>{
@@ -165,10 +160,9 @@ async function stickerRemove(id){
     try{ LS.set(STK_LS, stickerCache); }catch(_){}
   }
 }
-function stickerToDataURL(file){
+function compressStickerSrc(src){
   return new Promise((res, rej)=>{
     const img = new Image();
-    const u = URL.createObjectURL(file);
     img.onload = () => {
       const max = 256;
       const sc = Math.min(1, max / Math.max(img.width, img.height));
@@ -178,23 +172,28 @@ function stickerToDataURL(file){
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       let out = cv.toDataURL('image/webp', 0.92);
       if(!out.startsWith('data:image/webp')) out = cv.toDataURL('image/png');
-      URL.revokeObjectURL(u);
       res(out);
     };
-    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad-image')); };
-    img.src = u;
+    img.onerror = () => rej(new Error('bad-image'));
+    img.src = src;
   });
 }
+function stickerToDataURL(file){
+  const u = URL.createObjectURL(file);
+  return compressStickerSrc(u).finally(()=>URL.revokeObjectURL(u));
+}
 function stickerGridHTML(){
-  const list = stickerCache.filter(s => s.pack === stickerPack);
-  const items = list.map(s =>
-    `<div class="ep-sticker"><button type="button" class="ep-sticker-btn" data-sticker-send="${esc(s.id)}" title="Отправить стикер" aria-label="Отправить стикер ${esc(s.name||'')}"><img src="${esc(s.dataUrl)}" alt="${esc(s.name||'стикер')}" loading="lazy"></button><button type="button" class="ep-sticker-del" data-sticker-del="${esc(s.id)}" title="Удалить стикер" aria-label="Удалить стикер">×</button></div>`
-  ).join('');
+  const items = stickerCache.map(s => {
+    const title = `Отправить стикер${s.trigger ? ` · подсказка «${s.trigger}»` : ''}`;
+    return `<div class="ep-sticker"><button type="button" class="ep-sticker-btn" data-sticker-send="${esc(s.id)}" title="${esc(title)}" aria-label="${esc(title)}"><img src="${esc(s.dataUrl)}" alt="${esc(s.name||'стикер')}" loading="lazy"></button><button type="button" class="ep-sticker-del" data-sticker-del="${esc(s.id)}" title="Удалить стикер" aria-label="Удалить стикер">×</button></div>`;
+  }).join('');
   return items + `<button type="button" class="ep-sticker-add" data-sticker-add title="Загрузить стикеры" aria-label="Загрузить стикеры">+</button>`;
 }
 function renderStickerGrid(){
   const grid = document.getElementById('ep-sticker-grid');
   if(grid) grid.innerHTML = stickerGridHTML();
+  if(state && ui.view==='gallery' && typeof renderGrid === 'function') renderGrid();
+  if(typeof renderStickerSuggest === 'function') renderStickerSuggest();
 }
 function stickerPickFiles(){
   const inp = document.createElement('input');
@@ -211,7 +210,7 @@ function stickerPickFiles(){
       if(!/^image\/(png|webp|jpeg)$/.test(f.type) || f.size > 12*1024*1024){ fail++; continue; }
       try{
         const dataUrl = await stickerToDataURL(f);
-        const rec = { id: uuid(), pack: stickerPack, name: (f.name || 'стикер').replace(/\.[^.]+$/, ''), dataUrl, ts: Date.now() };
+        const rec = { id: uuid(), pack:'personal', name: (f.name || 'стикер').replace(/\.[^.]+$/, ''), dataUrl, trigger:'', ts: Date.now() };
         stickerCache.unshift(rec);
         await stickerSave(rec);
         ok++;
@@ -237,6 +236,7 @@ function sendSticker(st){
   renderList(true);
   play('send');
   toast('Стикер отправлен', { icon:'spark' });
+  if(typeof workBotOnMessage === 'function') workBotOnMessage(m);
 }
 function askDeleteSticker(id){
   if(!stickerCache.some(s => s.id === id)) return;
@@ -259,8 +259,56 @@ document.addEventListener('click', e => {
   if(del){ e.preventDefault(); e.stopPropagation(); askDeleteSticker(del.dataset.stickerDel); return; }
   const add = e.target.closest('[data-sticker-add]');
   if(add){ e.preventDefault(); stickerPickFiles(); return; }
-  const tab = e.target.closest('[data-sticker-pack]');
-  if(tab){ e.preventDefault(); stickerPack = tab.dataset.stickerPack; try{ LS.set(STK_LS + '.pack', stickerPack); }catch(_){} document.querySelectorAll('[data-sticker-pack]').forEach(b => b.classList.toggle('on', b === tab)); renderStickerGrid(); play('ui'); }
+  const trig = e.target.closest('[data-trigger-send]');
+  if(trig){
+    e.preventDefault();
+    const st = stickerCache.find(s => s.id === trig.dataset.triggerSend);
+    if(st){
+      const ta = document.getElementById('composer-ta');
+      if(ta && st.trigger && ta.value.trim().toLowerCase() === st.trigger.toLowerCase()){
+        ta.value = '';
+        ta.dispatchEvent(new Event('input', { bubbles:true }));
+      }
+      sendSticker(st);
+    }
+  }
 });
 
-stickerLoadAll().then(list => { stickerCache = list; renderStickerGrid(); });
+function stickerHasTrigger(text, trig){
+  const t = String(text||'').toLowerCase(), k = String(trig||'').toLowerCase();
+  if(!k) return false;
+  const word = ch => /[\p{L}\p{N}_]/u.test(ch || '');
+  let i = t.indexOf(k);
+  while(i >= 0){
+    const before = i > 0 ? t[i-1] : '';
+    const after = t[i+k.length] || '';
+    if(!word(before) && !word(after)) return true;
+    i = t.indexOf(k, i+1);
+  }
+  return false;
+}
+function renderStickerSuggest(){
+  const box = document.getElementById('sticker-suggest');
+  const ta = document.getElementById('composer-ta');
+  if(!box || !ta){ if(box) box.hidden = true; return; }
+  if(ui.topicId === WORK_ID || !ta.value.trim()){ box.hidden = true; box.innerHTML = ''; return; }
+  const list = stickerCache.filter(s => s.trigger).sort((a,b)=>b.trigger.length-a.trigger.length);
+  const hits = [];
+  for(const s of list){
+    if(stickerHasTrigger(ta.value, s.trigger) && !hits.some(x=>x.id===s.id)){
+      hits.push(s); if(hits.length >= 3) break;
+    }
+  }
+  if(!hits.length){ box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `<span class="ss-label">Стикер по слову</span>` + hits.map(s =>
+    `<button type="button" class="ss-item" data-trigger-send="${esc(s.id)}" title="Отправить стикер по «${esc(s.trigger)}»"><img src="${esc(s.dataUrl)}" alt=""><span>«${esc(s.trigger)}»</span></button>`).join('');
+}
+
+stickerLoadAll().then(list => {
+  const local = stickerCache.filter(s => !list.some(x => x.id === s.id));
+  stickerCache = local.concat(list).sort((a,b)=>b.ts-a.ts);
+  const t = ensureWorkTopic();
+  if(t && t.botPending && !stickerCache.some(s => s.id === t.botPending)){ t.botPending = null; persist(); }
+  renderStickerGrid();
+});

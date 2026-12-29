@@ -87,8 +87,12 @@ document.addEventListener('click', e=>{
     case 'chap-del': deleteChapter(id); break;
     case 'chap-ai': chapAI(); break;
     case 'status-filter': ui.statusFilter=el.dataset.f; prefs.statusFilter=ui.statusFilter; LS.set(K.prefs,prefs); renderGrid(); renderStatusChips(); play('ui'); break;
+    case 'open-work': ensureWorkTopic(); openTopic(WORK_ID); play('ui'); break;
+    case 'work-help': if(typeof workSayHelp==='function') workSayHelp(); break;
+    case 'work-list': if(typeof workSayList==='function') workSayList(); break;
     case 'stage-toggle': {
       const t=topicById(ui.topicId); if(!t) break;
+      if(t.bot){ toast('Для рабочего чата этап не меняется.',{icon:'info'}); break; }
       t.stage = t.stage==='fic' ? 'idea' : 'fic';
       persist(); dbUpdateTopic(t); renderThread();
       toast(t.stage==='fic'?'Этап: пишем текст':'Этап: обсуждаем идею',{icon:'book'});

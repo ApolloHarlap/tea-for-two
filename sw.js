@@ -1,9 +1,9 @@
-const CACHE = 'tea4two-v19';
+const CACHE = 'tea4two-v20';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css',
   './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/12-proxy.js', './js/04-cloud.js', './js/05-ai.js',
   './js/06-reader.js', './js/07-guard.js', './js/08-events.js', './js/09-extras.js', './js/xhs-emojis.js',
-  './js/13-emoji.js', './js/10-boot.js',
+  './js/13-emoji.js', './js/14-workbot.js', './js/10-boot.js',
   './assets/emojis-twemoji/1f919.svg', './assets/emojis-twemoji/1f5ff.svg', './assets/emojis-twemoji/1f90f.svg',
   './assets/emojis-twemoji/1f611.svg', './assets/emojis-twemoji/1f975.svg', './assets/emojis-twemoji/1f923.svg',
   './assets/emojis-twemoji/1f431.svg', './assets/emojis-twemoji/1f62c.svg', './assets/emojis-twemoji/270c.svg',

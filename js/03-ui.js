@@ -155,7 +155,7 @@ function isIdeaTopic(t){
   return topicMsgs(t.id).length===0;
 }
 function gallerySorted(){
-  let arr = [...state.topics];
+  let arr = [...state.topics].filter(t=>!t.bot);
   if(ui.statusFilter==='idea') arr = arr.filter(isIdeaTopic);
   else if(ui.statusFilter==='active') arr = arr.filter(t=>(t.status||'active')==='active' && !isIdeaTopic(t));
   else if(ui.statusFilter!=='all') arr = arr.filter(t=>(t.status||'active')===ui.statusFilter);
@@ -171,7 +171,9 @@ function gallerySorted(){
 }
 function renderGallery(){
   ui.view = 'gallery'; ui.topicId = null;
-  const totalChars = state.messages.reduce((s,m)=>s+(m.body||'').length,0);
+  const realTopics = state.topics.filter(t=>!t.bot);
+  const realMsgs = state.messages.filter(m=>!isLocalTopic(m.topicId));
+  const totalChars = realMsgs.reduce((s,m)=>s+(m.body||'').length,0);
   $('#main').innerHTML = `
     <section class="hero">
       <h1>${STEAM} Чай на двоих ${isNYSeason()?'<span style="font-size:.55em;background:var(--grad-primary);-webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap">· С Новым Годом! 🎄</span>':''}</h1>
@@ -196,8 +198,8 @@ function renderGallery(){
     <div class="grid" id="topic-grid"></div>`;
   renderGrid(); renderStatusChips();
   mountJumpNav();
-  countUp($('#stat-topics'), state.topics.length);
-  countUp($('#stat-msgs'), state.messages.length);
+  countUp($('#stat-topics'), realTopics.length);
+  countUp($('#stat-msgs'), realMsgs.length);
   countUp($('#stat-chars'), totalChars);
 }
 function countUp(el, to){
@@ -210,7 +212,19 @@ function renderGrid(){
   const grid = $('#topic-grid'); if(!grid) return;
   const arr = gallerySorted();
   const draggable = ui.sort==='manual' && !ui.q;
-  let html = arr.map((t,i)=>{
+  ensureWorkTopic();
+  const workCard = (ui.statusFilter==='all' && !ui.q) ? `<article class="card work-card" style="--i:-1" data-action="open-work">
+    <div class="cover work-cover">${coverHTML('art:tea')}<span class="status-badge work">${icon('spark',12)} программа</span></div>
+    <div class="card-body">
+      <h3>Рабочее</h3>
+      <div class="desc">Чат с программой: пришлите картинку — сохраню стикер и привяжу подсказку для вызова.</div>
+      <div class="card-meta">
+        <span class="avas"><span class="ava" style="${cvars(P('bot').color)}">${esc(P('bot').emoji)}</span></span>
+        <span class="cnt">${typeof stickerCache!=='undefined'?fmt(stickerCache.length):0} стикеров</span>·<span>локально</span>
+      </div>
+    </div>
+  </article>` : '';
+  let html = workCard + arr.map((t,i)=>{
     const mm = topicMsgs(t.id), last = mm.length?mm[mm.length-1].ts:0;
     const chars = mm.reduce((s,m)=>s+(m.body||'').length,0);
     const idea = (t.status||'active')!=='archived' && ((t.stage||'')==='idea' || (!t.stage && !mm.length));
@@ -250,7 +264,7 @@ function openTopic(id){
   if(!(history.state&&history.state.tea==='topic'&&history.state.id===id)) history.pushState({tea:'topic',id},'','#t='+id);
   ui.mq = ''; ui.selectMode = false; ui.selected.clear(); ui.editingId = null; ui.attach = null; ui.pasteText = null; ui.replyTo = null;
   ui.reader = t.status==='archived';
-  ui.author = prefs.authorByTopic[id] || 'all';
+  ui.author = t.bot ? 'all' : (prefs.authorByTopic[id] || 'all');
   renderThread(true);
 }
 function goGallery(){
@@ -288,15 +302,16 @@ function renderThread(scrollBottom=false){
             <div><span>Знаков</span><b id="ti-chars">${fmt(chars)}</b></div>
             <div><span>Создана</span><b>${created}</b></div>
           </div>
-          <div class="ti-people">
+          ${t.bot ? '' : `<div class="ti-people">
             ${['a','b'].map(k=>{const p=P(k);return `<div class="ti-person"><span class="ava" style="${cvars(p.color)}">${esc(p.emoji)}</span><span class="who" style="${cvars(p.color)}">${esc(p.name)}</span>${k!==identity?`<span class="friend-dot" data-friend="${k}"><i></i><span>не в сети</span></span>`:''}</div>`;}).join('')}
-          </div>
+          </div>`}
           <div class="ti-actions">
-            <button class="btn btn-soft btn-sm" data-action="open-import">${icon('upload',15)} Импорт переписки ВК</button>
+            ${t.bot ? `<button class="btn btn-soft btn-sm" data-action="work-help">${icon('chat',15)} Как это работает</button>
+            <button class="btn btn-soft btn-sm" data-action="work-list">${icon('image',15)} Список стикеров</button>` : `<button class="btn btn-soft btn-sm" data-action="open-import">${icon('upload',15)} Импорт переписки ВК</button>
             <button class="btn btn-soft btn-sm" data-action="export-txt">${icon('download',15)} Экспорт .txt</button>
             <button class="btn btn-soft btn-sm" data-action="export-json-topic">${icon('download',15)} Экспорт .json</button>
             <button class="btn btn-soft btn-sm" data-action="edit-topic" data-id="${t.id}">${icon('edit',15)} Изменить тему</button>
-            <button class="btn btn-danger btn-sm" data-action="delete-topic" data-id="${t.id}">${icon('trash',15)} Удалить тему</button>
+            <button class="btn btn-danger btn-sm" data-action="delete-topic" data-id="${t.id}">${icon('trash',15)} Удалить тему</button>`}
           </div>
         </div>
       </aside>
@@ -320,6 +335,8 @@ function renderThread(scrollBottom=false){
 }
 function renderChips(){
   const el = $('#feed-chips'); if(!el) return;
+  const t = topicById(ui.topicId);
+  if(t && t.bot){ el.innerHTML = ''; return; }
   const mm = topicMsgs(ui.topicId);
   const cnt = k => k==='all' ? mm.length : mm.filter(m=>m.author===k).length;
   el.innerHTML = ['all','a','b'].map(k=>{
@@ -499,6 +516,7 @@ function jumpToMsg(id){
 function renderComposer(){
   const c = $('#composer'); if(!c) return;
   const tt = topicById(ui.topicId);
+  const ph = tt && tt.bot ? 'Пришли картинку или напиши подсказку…' : '**жирный**, *курсив*, __подчёркнутый__, ~~зачёркнутый~~, ||спойлер||';
   if(tt && tt.status==='archived'){
     c.innerHTML = `<div class="closed-banner">${icon('book',18)}<span>Диалог закрыт — читается как полотно. Писать снова: «Переоткрыть»; править старое можно в режиме переписки.</span>
       <button class="btn btn-soft btn-sm" data-action="toggle-reader">${icon('book',14)} Полотно</button>
@@ -525,6 +543,7 @@ function renderComposer(){
     <div id="paste-slot"></div>
     <div id="attach-slot"></div>
     <div id="reply-slot"></div>
+    <div id="sticker-suggest" class="sticker-suggest" hidden></div>
     <div id="emoji-panel" class="emoji-panel" hidden></div>
     <div class="comp-top">
       <span class="comp-who" style="${cvars(me.color)}"><span class="ava" style="${cvars(me.color)}">${esc(me.emoji)}</span>Пишет <b style="color:var(--aci)">${esc(me.name)}</b> · <button data-action="identity">сменить</button></span>
@@ -535,7 +554,7 @@ function renderComposer(){
       <button class="icon-btn" data-action="attach-menu" title="Прикрепить картинку (файл или ссылка)">${icon('image',18)}</button>
       <button class="icon-btn" data-action="open-import" title="Вставить старую переписку из ВК — разложим по сообщениям">${icon('upload',18)}</button>
     </div>
-    <textarea id="composer-ta" data-input="composer" class="thin-scroll" placeholder="**жирный**, *курсив*, __подчёркнутый__, ~~зачёркнутый~~, ||спойлер||"></textarea>    
+    <textarea id="composer-ta" data-input="composer" class="thin-scroll" placeholder="${esc(ph)}"></textarea>
     <div class="comp-foot">
       <span class="counter" id="char-count"><b>0</b> знаков · <b>0</b> слов <span class="inf" title="Ограничения на длину нет">· ∞</span></span>
       <span class="comp-hint">Ctrl+B / I / U — оформление · Ctrl+Enter — отправить · фото можно перетащить</span>
@@ -577,6 +596,7 @@ function composerInput(){
   const words = v.trim() ? v.trim().split(/\s+/).length : 0;
   $('#char-count').innerHTML = `<b>${fmt(v.length)}</b> знаков · <b>${fmt(words)}</b> слов <span class="inf" title="Ограничения на длину нет">· ∞</span>`;
   $('#send-btn').disabled = !v.trim() && !ui.attach; saveDraft();
+  if(typeof renderStickerSuggest === 'function') renderStickerSuggest();
   sendTyping();
 }
 function renderAttach(){
@@ -653,6 +673,7 @@ function sendMessage(){
   ta.value = ''; prefs.drafts[ui.topicId]=''; LS.set(K.prefs,prefs); ui.attach = null; ui.pasteText = null; ui.replyTo = null; renderReplyBar();
   renderPasteHint(); renderAttach(); composerInput();
   renderList(true); play('send');
+  if(typeof workBotOnMessage === 'function') workBotOnMessage(m);
   ta.focus();
 }
 
@@ -794,6 +815,7 @@ function topicModal(existing){
 }
 function deleteTopic(id){
   const t = topicById(id); if(!t) return;
+  if(t.bot){ toast('Рабочий чат нельзя удалить — он нужен для стикеров.',{icon:'info'}); return; }
   const msgs = state.messages.filter(m=>m.topicId===id);
   if(ui.view==='thread' && ui.topicId===id) goGallery();
   state.topics = state.topics.filter(x=>x.id!==id);
