@@ -315,6 +315,7 @@ function renderThread(scrollBottom=false){
   }
   renderChips(); renderList(scrollBottom); renderComposer(); renderFriendPresence();
   mountJumpNav();
+  watchComposer();
   if(scrollBottom) requestAnimationFrame(()=>scrollToEnd(false));
 }
 function renderChips(){
@@ -424,11 +425,41 @@ function renderList(scrollBottom=false){
 }
 function scrollToEnd(smooth){
   const list = $('#msg-list'); if(!list) return;
+  syncComposerGap();
+  if(isMobileLayout()){
+    window.scrollTo({top: document.body.scrollHeight, behavior: smooth?'smooth':'auto'});
+    return;
+  }
   const last = list.lastElementChild;
   if(last) last.scrollIntoView({block:'end', behavior:smooth?'smooth':'auto'});
   else window.scrollTo(0, document.body.scrollHeight);
 }
 const nearBottom = () => window.innerHeight + window.scrollY > document.body.scrollHeight - 320;
+
+/* ---------- запас под закреплённый композер (мобильная вёрстка) ---------- */
+const isMobileLayout = () => window.matchMedia('(max-width:760px)').matches;
+function syncComposerGap(){
+  const comp = document.getElementById('composer');
+  const h = (comp && isMobileLayout()) ? Math.ceil(comp.getBoundingClientRect().height) : 0;
+  document.documentElement.style.setProperty('--composer-h', h + 'px');
+}
+let composerRO = null, composerEl = null;
+function watchComposer(){
+  const comp = document.getElementById('composer');
+  if(comp !== composerEl){
+    if(composerRO) composerRO.disconnect();
+    composerEl = comp;
+    composerRO = null;
+    if(comp && typeof ResizeObserver === 'function'){
+      composerRO = new ResizeObserver(syncComposerGap);
+      composerRO.observe(comp);
+    }
+  }
+  syncComposerGap();
+}
+window.addEventListener('resize', watchComposer, {passive:true});
+window.addEventListener('orientationchange', watchComposer, {passive:true});
+if(window.visualViewport) window.visualViewport.addEventListener('resize', watchComposer, {passive:true});
 
 /* ---------- ответы (как в ВК) ---------- */
 const oneLine=(s,n=90)=>{const t=String(s||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1).trimEnd()+'…':t;};
@@ -472,6 +503,7 @@ function renderComposer(){
     c.innerHTML = `<div class="closed-banner">${icon('book',18)}<span>Диалог закрыт — читается как полотно. Писать снова: «Переоткрыть»; править старое можно в режиме переписки.</span>
       <button class="btn btn-soft btn-sm" data-action="toggle-reader">${icon('book',14)} Полотно</button>
       <button class="btn btn-primary btn-sm" data-action="reopen-topic" data-id="${tt.id}">${icon('unlock',14)} Переоткрыть</button></div>`;
+    syncComposerGap();
     return;
   }
   if(ui.selectMode){
@@ -484,6 +516,7 @@ function renderComposer(){
       <span style="flex:1"></span>
       <button class="btn btn-primary btn-sm" data-action="toggle-select">${icon('x',14)} Готово</button>
     </div>`;
+    syncComposerGap();
     return;
   }
   const me = P(identity||'a');
@@ -512,6 +545,7 @@ function renderComposer(){
   renderAttach();
   renderReplyBar();
   const ta0=$('#composer-ta'); ta0.value=prefs.drafts[ui.topicId]||''; composerInput();
+  syncComposerGap();
 }
 
 function bindComposer(){
