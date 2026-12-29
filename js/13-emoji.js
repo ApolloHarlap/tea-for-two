@@ -15,7 +15,14 @@ const BASE_EMOJIS = [
   { ch:'😬', file:'1f62c', label:'Неловко' },
   { ch:'✌', file:'270c', label:'Мир' },
   { ch:'👉', file:'1f449', label:'Туда' },
-  { ch:'👈', file:'1f448', label:'Сюда' }
+  { ch:'👈', file:'1f448', label:'Сюда' },
+  { ch:'❤', file:'2764', label:'Сердце' },
+  { ch:'😴', file:'1f634', label:'Спит' },
+  { ch:'👋', file:'1f44b', label:'Привет' },
+  { ch:'😰', file:'1f630', label:'Тревожно' },
+  { ch:'😱', file:'1f631', label:'Крик' },
+  { ch:'😸', file:'1f638', label:'Котик смеётся' },
+  { ch:'😂', file:'1f602', label:'Слёзы от смеха' }
 ];
 const BASE_SRC = e => `assets/emojis-twemoji/${e.file}.svg`;
 const xhsList = () => (window.XHS_EMOJIS || []).filter(e => e && e.id && e.src);
