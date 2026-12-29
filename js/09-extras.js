@@ -1236,7 +1236,7 @@ async function teaUpload(dataURL){
   if(error) throw error;
   return cloud.client.storage.from(TEA_BUCKET).getPublicUrl(path).data.publicUrl;
 }
-async function teaMsgRow(m){ if(isDataImg(m.image)&&cloud.client){ try{ m.image=await teaUpload(m.image); }catch(e){} } return m; }
+async function teaMsgRow(m){ if(isLocalTopic(m.topicId)) return m; if(isDataImg(m.image)&&cloud.client){ try{ m.image=await teaUpload(m.image); }catch(e){} } return m; }
 const _dbInsertMsgsStorage=dbInsertMsgs;
 dbInsertMsgs=async function(arr){ for(const m of arr) await teaMsgRow(m); return _dbInsertMsgsStorage(arr); };
 const _dbUpdateMsgStorage=dbUpdateMsg;
@@ -1248,7 +1248,7 @@ dbUpdateTopic=async function(t){ await teaTopicRow(t); return _dbUpdateTopicStor
 const _dbUpsertTopicsStorage=dbUpsertTopics;
 dbUpsertTopics=async function(arr){ for(const t of arr) await teaTopicRow(t); return _dbUpsertTopicsStorage(arr); };
 const _sendMessageStorage=sendMessage;
-sendMessage=async function(){ if(isDataImg(ui.attach)&&cloud.client){ try{ ui.attach=await teaUpload(ui.attach); renderAttach(); }catch(e){} } return _sendMessageStorage(); };
+sendMessage=async function(){ if(!isLocalTopic(ui.topicId) && isDataImg(ui.attach)&&cloud.client){ try{ ui.attach=await teaUpload(ui.attach); renderAttach(); }catch(e){} } return _sendMessageStorage(); };
 const _pushLocalStorage=pushLocal;
 pushLocal=async function(f){ await migrateMedia(); return _pushLocalStorage(f); };
 
@@ -1304,7 +1304,7 @@ document.addEventListener('error',async e=>{
 async function migrateMedia(){
   if(!cloud.client){ toast('Сначала подключи облако',{icon:'cloud'}); return; }
   const jobs=[];
-  state.messages.forEach(m=>{ if(isDataImg(m.image)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
+  state.messages.forEach(m=>{ if(isDataImg(m.image) && !isLocalTopic(m.topicId)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
   state.topics.forEach(t=>{
     const need=isDataImg(t.cover)||(Array.isArray(t.notes)&&t.notes.some(n=>isDataImg(n.image)));
     if(need) jobs.push(()=>teaTopicRow(t).then(()=>dbUpdateTopic(t)));
@@ -2093,7 +2093,7 @@ renderGallery=function(){
   const allBtn=Array.from(main.querySelectorAll('button')).find(b=>/^Все\b/.test((b.textContent||'').trim()));
   if(allBtn&&allBtn.parentElement){
     const r=allBtn.parentElement;
-    r.style.cssText+=';display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;scrollbar-width:none;margin-top:4px';
+    r.style.cssText+=';display:flex;flex-wrap:wrap;overflow:visible;gap:8px;margin-top:4px';
     Array.from(r.children).forEach(c=>{ c.style.cssText+=';flex:0 0 auto'; });
   }
   const tb=main.querySelector('.toolbar');

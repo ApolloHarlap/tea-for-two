@@ -307,10 +307,6 @@ html,body{overflow-x:hidden !important;max-width:100%}
 .ep-btn:active{transform:scale(.92)}
 .ep-btn img{width:34px;height:34px;display:block;pointer-events:none}
 .ep-btn.ep-xhs img{width:40px;height:40px;border-radius:50%;object-fit:cover}
-.ep-tabs{display:flex;gap:6px;margin:0 0 8px;flex-wrap:wrap}
-.ep-tab{padding:5px 10px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface2);color:var(--ink2);font-size:12px;font-weight:800;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
-.ep-tab:hover{border-color:var(--caramel)}
-.ep-tab.on{background:var(--caramel);border-color:var(--caramel);color:#fff}
 .ep-sticker-grid{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}
 .ep-sticker{position:relative}
 .ep-sticker-btn{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1;padding:4px;border:1px solid transparent;background:transparent;border-radius:12px;cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
@@ -322,6 +318,16 @@ html,body{overflow-x:hidden !important;max-width:100%}
 .ep-sticker-del:hover{background:#c0392b}
 .ep-sticker-add{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:1.5px dashed var(--line);background:transparent;border-radius:12px;color:var(--ink3);font-size:22px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
 .ep-sticker-add:hover{border-color:var(--caramel);color:var(--caramel);background:var(--surface2)}
+.sticker-suggest{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.sticker-suggest[hidden]{display:none}
+.ss-label{font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--ink3)}
+.ss-item{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 3px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink2);font-size:12.5px;font-weight:800;cursor:pointer;transition:border-color .15s,background .15s}
+.ss-item:hover{border-color:var(--caramel);background:var(--surface2)}
+.ss-item img{width:30px;height:30px;object-fit:contain;display:block}
+.work-card{border-color:var(--teal)}
+.work-card .work-cover{background:linear-gradient(135deg,var(--teal-soft),var(--surface2))}
+.work-card .status-badge.work{background:var(--teal);color:#fff}
+.work-chip{white-space:nowrap}
 .msg-sticker{display:block;width:160px;height:160px;max-width:100%;object-fit:contain;cursor:zoom-in}
 .bubble.sticker-only{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
 @media (max-width:420px){.msg-sticker{width:132px;height:132px}}

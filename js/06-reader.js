@@ -14,15 +14,18 @@ function sortedChapters(t){
 }
 function renderStatusChips(){
   const el=$('#status-chips'); if(!el)return;
-  const cnt = f => f==='all' ? state.topics.length
-    : f==='idea' ? state.topics.filter(isIdeaTopic).length
-    : f==='active' ? state.topics.filter(t=>(t.status||'active')==='active' && !isIdeaTopic(t)).length
-    : state.topics.filter(t=>(t.status||'active')===f).length;
+  const real = state.topics.filter(t=>!t.bot);
+  const cnt = f => f==='all' ? real.length
+    : f==='idea' ? real.filter(isIdeaTopic).length
+    : f==='active' ? real.filter(t=>(t.status||'active')==='active' && !isIdeaTopic(t)).length
+    : real.filter(t=>(t.status||'active')===f).length;
   el.innerHTML=[['all','Все'],['idea','Идеи'],['active','В работе'],['archived','Архив']].map(([f,l])=>
-    `<button class="chip ${ui.statusFilter===f?'active':''}" data-action="status-filter" data-f="${f}">${l}<span class="n">${cnt(f)}</span></button>`).join('');
+    `<button class="chip ${ui.statusFilter===f?'active':''}" data-action="status-filter" data-f="${f}">${l}<span class="n">${cnt(f)}</span></button>`).join('')
+    + `<button class="chip work-chip ${(ui.view==='thread'&&ui.topicId===WORK_ID)?'active':''}" data-action="open-work" title="Чат с программой: стикеры и подсказки">${icon('spark',13)} Рабочее</button>`;
 }
 function closeTopic(id){
   const t=topicById(id); if(!t)return;
+  if(t.bot){ toast('Рабочий чат нельзя закрыть — он нужен для стикеров.',{icon:'info'}); return; }
   t.status='archived'; t.closedAt=Date.now(); persist(); dbUpdateTopic(t);
   if(ui.view==='thread'&&ui.topicId===id){ ui.reader=true; renderThread(); } else renderGrid();
   play('success');

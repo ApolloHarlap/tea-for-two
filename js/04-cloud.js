@@ -25,16 +25,17 @@ function cloudErr(error, ctx=''){
   else if(String(error.message||'').includes('JWT') || error.code==='PGRST301') msg = 'Ключ не принят — проверьте anon public key.';
   toast(msg,{icon:'cloud', dur:6000}); play('error');
 }
-function dbInsertTopic(t){ if(cloud.client) cloud.client.from('topics').insert(rowTopic(t)).then(({error})=>cloudErr(error)); }
-function dbUpdateTopic(t){ if(cloud.client) cloud.client.from('topics').upsert(rowTopic(t)).then(({error})=>cloudErr(error)); }
-function dbUpsertTopics(arr){ if(cloud.client && arr.length) cloud.client.from('topics').upsert(arr.map(rowTopic)).then(({error})=>cloudErr(error)); }
-function dbDeleteTopic(id){ if(cloud.client) cloud.client.from('topics').delete().eq('id',id).then(({error})=>cloudErr(error)); }
+function dbInsertTopic(t){ if(!t || t.local || t.bot) return; if(cloud.client) cloud.client.from('topics').insert(rowTopic(t)).then(({error})=>cloudErr(error)); }
+function dbUpdateTopic(t){ if(!t || t.local || t.bot) return; if(cloud.client) cloud.client.from('topics').upsert(rowTopic(t)).then(({error})=>cloudErr(error)); }
+function dbUpsertTopics(arr){ arr=(arr||[]).filter(t=>t && !t.local && !t.bot); if(cloud.client && arr.length) cloud.client.from('topics').upsert(arr.map(rowTopic)).then(({error})=>cloudErr(error)); }
+function dbDeleteTopic(id){ if(isLocalTopic(id)) return; if(cloud.client) cloud.client.from('topics').delete().eq('id',id).then(({error})=>cloudErr(error)); }
 function dbInsertMsgs(arr){
+  arr=(arr||[]).filter(m=>m && !isLocalTopic(m.topicId));
   if(!cloud.client || !arr.length) return;
   for(let i=0;i<arr.length;i+=100)
     cloud.client.from('messages').upsert(arr.slice(i,i+100).map(rowMsg)).then(({error})=>cloudErr(error));
 }
-function dbUpdateMsg(m){ if(cloud.client) cloud.client.from('messages').upsert(rowMsg(m)).then(({error})=>cloudErr(error)); }
+function dbUpdateMsg(m){ if(!m || isLocalTopic(m.topicId)) return; if(cloud.client) cloud.client.from('messages').upsert(rowMsg(m)).then(({error})=>cloudErr(error)); }
 function dbDeleteMsgs(ids){ if(cloud.client && ids.length) cloud.client.from('messages').delete().in('id',ids).then(({error})=>cloudErr(error)); }
 function dbUpsertProfiles(){
   if(cloud.client) cloud.client.from('profiles').upsert(['a','b'].map(k=>({id:k,...state.profiles[k]}))).then(({error})=>cloudErr(error));
@@ -77,11 +78,15 @@ async function cloudProceed(silent=false){
   cloud.userEmail=(session&&session.user&&session.user.email)||''; cloud.needsLogin=false;
   const [rt,rm,rp]=await Promise.all([client.from('topics').select('*').order('sort'),client.from('messages').select('*').order('ts'),client.from('profiles').select('*')]);
   if(rt.error)throw rt.error; if(rm.error)throw rm.error;
-  const cTopics=(rt.data||[]).map(fromTopic), cMsgs=(rm.data||[]).map(fromMsg);
-  const tMap=new Map(cTopics.map(t=>[t.id,t])); const pushT=state.topics.filter(t=>!tMap.has(t.id)); pushT.forEach(t=>tMap.set(t.id,t));
-  const mMap=new Map(cMsgs.map(m=>[m.id,m])); const pushM=state.messages.filter(m=>!mMap.has(m.id)&&tMap.has(m.topicId)); pushM.forEach(m=>mMap.set(m.id,m));
+  const cTopics=(rt.data||[]).map(fromTopic).filter(t=>t.id!==WORK_ID), cMsgs=(rm.data||[]).map(fromMsg).filter(m=>m.topicId!==WORK_ID);
+  const tMap=new Map(cTopics.map(t=>[t.id,t]));
+  state.topics.filter(t=>t.local||t.bot).forEach(t=>tMap.set(t.id,t));
+  const pushT=state.topics.filter(t=>!t.local && !t.bot && !tMap.has(t.id)); pushT.forEach(t=>tMap.set(t.id,t));
+  const mMap=new Map(cMsgs.map(m=>[m.id,m]));
+  state.messages.filter(m=>isLocalTopic(m.topicId)).forEach(m=>mMap.set(m.id,m));
+  const pushM=state.messages.filter(m=>!isLocalTopic(m.topicId) && !mMap.has(m.id) && tMap.has(m.topicId)); pushM.forEach(m=>mMap.set(m.id,m));
   state.topics=[...tMap.values()].sort((a,b)=>(a.sort??0)-(b.sort??0)); state.messages=[...mMap.values()];
-  if(rp.data&&rp.data.length)rp.data.forEach(r=>state.profiles[r.id]={name:r.name,emoji:r.emoji||'🍵',color:r.color||'rose'}); else dbUpsertProfiles();
+  if(rp.data&&rp.data.length)rp.data.forEach(r=>{ if(r.id==='bot') return; state.profiles[r.id]={name:r.name,emoji:r.emoji||'🍵',color:r.color||'rose'}; }); else dbUpsertProfiles();
   if(pushT.length)dbUpsertTopics(pushT); if(pushM.length)dbInsertMsgs(pushM);
   subscribeCloud(); persist();
   renderHeader();renderFooter();
@@ -146,14 +151,16 @@ function pollTick(){
   ]).then(([rm,rt,rp])=>{
     if(rm.error||rt.error) return;
     (rm.data||[]).forEach(r=>{
-      const m=fromMsg(r); const ex=msgById(m.id);
+      const m=fromMsg(r); if(isLocalTopic(m.topicId)) return; const ex=msgById(m.id);
       if(ex) Object.assign(ex,m); else state.messages.push(m);
     });
     (rt.data||[]).forEach(r=>{
+      if(r.id===WORK_ID) return;
       const t=fromTopic(r); const ex=topicById(t.id);
+      if(ex && (ex.local||ex.bot)) return;
       if(ex) Object.assign(ex,t); else state.topics.push(t);
     });
-    (rp.data||[]).forEach(r=>state.profiles[r.id]={name:r.name,emoji:r.emoji||'🫖',color:r.color||'rose'});
+    (rp.data||[]).forEach(r=>{ if(r.id==='bot') return; state.profiles[r.id]={name:r.name,emoji:r.emoji||'🫖',color:r.color||'rose'}; });
     persist();
     if(ui.view==='thread') renderList(); else if(ui.view==='gallery') renderGrid();
   }).catch(()=>{});
@@ -162,9 +169,11 @@ function subscribeCloud(){
   const ch = cloud.client.channel('duo-room', {config:{presence:{key:deviceId}}});
   ch.on('postgres_changes', {event:'*', schema:'public', table:'messages'}, p=>{
     if(p.eventType==='DELETE'){ const id = p.old && p.old.id; if(!id) return;
+      const oldMsg = msgById(id); if(oldMsg && isLocalTopic(oldMsg.topicId)) return;
       state.messages = state.messages.filter(m=>m.id!==id); persist();
       if(ui.view==='thread') renderList(); return; }
     const m = fromMsg(p.new);
+    if(isLocalTopic(m.topicId)) return;
     const ex = msgById(m.id);
     if(ex){
       if(ui.editingId===m.id && m.author!==identity){
@@ -191,6 +200,8 @@ function subscribeCloud(){
   });
   ch.on('postgres_changes', {event:'*', schema:'public', table:'topics'}, p=>{
     if(p.eventType==='DELETE'){ const id = p.old && p.old.id; if(!id) return;
+      if(id===WORK_ID) return;
+      const exT = topicById(id); if(exT && (exT.local||exT.bot)) return;
       state.topics = state.topics.filter(t=>t.id!==id);
       state.messages = state.messages.filter(m=>m.topicId!==id);
       persist();
@@ -198,14 +209,16 @@ function subscribeCloud(){
       else if(ui.view==='gallery') renderGrid();
       return; }
     const t = fromTopic(p.new);
+    if(t.id===WORK_ID) return;
     const ex = topicById(t.id);
+    if(ex && (ex.local||ex.bot)) return;
     if(ex) Object.assign(ex, t); else state.topics.push(t);
     persist();
     if(ui.view==='gallery') renderGrid();
     else if(ui.topicId===t.id) renderThread();
   });
   ch.on('postgres_changes', {event:'*', schema:'public', table:'profiles'}, p=>{
-    if(!p.new || !p.new.id) return;
+    if(!p.new || !p.new.id || p.new.id==='bot') return;
     state.profiles[p.new.id] = {name:p.new.name, emoji:p.new.emoji||'🫖', color:p.new.color||'rose'};
     persist(); renderHeader();
     if(ui.view==='thread'){ renderList(); renderComposer(); } else renderGrid();
