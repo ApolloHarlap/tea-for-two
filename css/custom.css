@@ -270,7 +270,8 @@ html,body{overflow-x:hidden !important;max-width:100%}
     padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));
   }
   #composer-ta{max-height:34vh !important;overflow-y:auto}
-  .thread-cols{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))}
+  .thread-cols{padding-bottom:0}
+  #msg-list{padding-bottom:calc(var(--composer-h, 170px) + 28px)}
 }
 #app-header .unread-total{pointer-events:auto;cursor:pointer}
 .ib-card.ib-hasbg{background-size:cover;background-position:center;border:none;position:relative;overflow:hidden;min-height:210px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;padding:0}
