@@ -78,7 +78,7 @@
 .ib-create .ib-ta:focus{outline:none;border-color:var(--caramel);box-shadow:0 0 0 3px var(--caramel-soft)}
 .ib-create .ib-form-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
 .ib-create .ib-title-input{flex:1;min-width:180px}
-.ib-empty{grid-column:1/-1;text-align:center;color:var(--ink3);padding:40px 20px;font-weight:600}
+.ib-empty{grid-column:1/-1;column-span:all;width:100%;text-align:center;color:var(--ink3);padding:40px 20px;font-weight:600}
 @media (max-width:760px){
   .ib-grid{grid-template-columns:1fr}
   .ib-create .ib-form-row{flex-direction:column;align-items:stretch}
