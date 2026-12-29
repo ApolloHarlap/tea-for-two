@@ -7,10 +7,11 @@
    id — латиница/цифры/дефис; в тексте сообщения он живёт как :xhs:имя:
 */
 window.XHS_EMOJIS = [
-  { id:'sly',         label:'Хитрая ухмылка',     src:'assets/emojis-xhs/sly.svg' },
-  { id:'dog',         label:'Собачка-мем',        src:'assets/emojis-xhs/dog.svg' },
-  { id:'cry-cute',    label:'Плачет от умиления', src:'assets/emojis-xhs/cry-cute.svg' },
-  { id:'sweat-smile', label:'Неловкая улыбка',    src:'assets/emojis-xhs/sweat-smile.svg' },
-  { id:'love',        label:'Влюблённый',         src:'assets/emojis-xhs/love.svg' },
-  { id:'wink',        label:'Подмигивает',        src:'assets/emojis-xhs/wink.svg' }
+  { id:'laugh-cry',  label:'Смеётся до слёз', src:'assets/emojis-xhs/laugh-cry.png' },
+  { id:'face-pull',  label:'Тянет лицо',      src:'assets/emojis-xhs/face-pull.png' },
+  { id:'shy',        label:'Стесняется',      src:'assets/emojis-xhs/shy.png' },
+  { id:'heart-eyes', label:'Глаза-сердечки',  src:'assets/emojis-xhs/heart-eyes.png' },
+  { id:'sweat',      label:'Пот от стыда',    src:'assets/emojis-xhs/sweat.png' },
+  { id:'facepalm',   label:'Закрывает лицо',  src:'assets/emojis-xhs/facepalm.png' },
+  { id:'doge',       label:'Doge',            src:'assets/emojis-xhs/doge.png' }
 ];

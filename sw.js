@@ -8,8 +8,9 @@ const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './assets/emojis-twemoji/1f611.svg', './assets/emojis-twemoji/1f975.svg', './assets/emojis-twemoji/1f923.svg',
   './assets/emojis-twemoji/1f431.svg', './assets/emojis-twemoji/1f62c.svg', './assets/emojis-twemoji/270c.svg',
   './assets/emojis-twemoji/1f449.svg', './assets/emojis-twemoji/1f448.svg',
-  './assets/emojis-xhs/sly.svg', './assets/emojis-xhs/dog.svg', './assets/emojis-xhs/cry-cute.svg',
-  './assets/emojis-xhs/sweat-smile.svg', './assets/emojis-xhs/love.svg', './assets/emojis-xhs/wink.svg'];
+  './assets/emojis-xhs/laugh-cry.png', './assets/emojis-xhs/face-pull.png', './assets/emojis-xhs/shy.png',
+  './assets/emojis-xhs/heart-eyes.png', './assets/emojis-xhs/sweat.png', './assets/emojis-xhs/facepalm.png',
+  './assets/emojis-xhs/doge.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()));
