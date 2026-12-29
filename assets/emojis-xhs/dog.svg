@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Собачка-мем">
+  <defs><radialGradient id="dog" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#F7D9A8"/><stop offset="1" stop-color="#E2B273"/></radialGradient></defs>
+  <ellipse cx="12" cy="30" rx="8" ry="15" fill="#B9814A" transform="rotate(-18 12 30)"/>
+  <ellipse cx="52" cy="30" rx="8" ry="15" fill="#B9814A" transform="rotate(18 52 30)"/>
+  <circle cx="32" cy="34" r="24" fill="url(#dog)" stroke="#B9814A" stroke-width="1.5"/>
+  <circle cx="24" cy="30" r="3.2" fill="#3A2410"/><circle cx="40" cy="30" r="3.2" fill="#3A2410"/>
+  <circle cx="25.2" cy="29" r="1" fill="#fff"/><circle cx="41.2" cy="29" r="1" fill="#fff"/>
+  <ellipse cx="32" cy="42" rx="11" ry="8" fill="#FBEBCF"/>
+  <ellipse cx="32" cy="39" rx="3.4" ry="2.6" fill="#3A2410"/>
+  <path d="M32 42 v3" stroke="#3A2410" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M28 46 q4 3 8 0" fill="none" stroke="#3A2410" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M30 48 q2 6 4 0 q-2 -2 -4 0" fill="#FF7A9A"/>
+  <ellipse cx="16" cy="38" rx="4" ry="2.6" fill="#FF8FA3" opacity=".5"/>
+  <ellipse cx="48" cy="38" rx="4" ry="2.6" fill="#FF8FA3" opacity=".5"/>
+</svg>

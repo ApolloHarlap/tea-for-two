@@ -69,10 +69,11 @@ function highlightRaw(raw, q){
 }
 function renderRich(text, q){
   const parts = String(text).split(/(https?:\/\/[^\s]+)/g);
-  return parts.map(p => /^https?:\/\//.test(p)
+  const html = parts.map(p => /^https?:\/\//.test(p)
     ? `<a href="${esc(p)}" target="_blank" rel="noopener">${esc(p)}</a>`
     : highlightRaw(p, q)
   ).join('').replace(/\n/g,'<br>');
+  return (typeof emojifyHTML === 'function') ? emojifyHTML(html, text) : html;
 }
 const COLLAPSE_AT = 1200;
 
@@ -488,11 +489,13 @@ function renderComposer(){
     <div id="paste-slot"></div>
     <div id="attach-slot"></div>
     <div id="reply-slot"></div>
+    <div id="emoji-panel" class="emoji-panel" hidden></div>
     <div class="comp-top">
       <span class="comp-who" style="${cvars(me.color)}"><span class="ava" style="${cvars(me.color)}">${esc(me.emoji)}</span>Пишет <b style="color:var(--aci)">${esc(me.name)}</b> · <button data-action="identity">сменить</button></span>
       <span class="sp"></span>
       ${fmtBarHTML('composer-ta')}
       <button class="icon-btn" data-action="expand-composer" title="На весь экран">${icon('up',18)}</button>
+      <button class="icon-btn" data-emoji-toggle title="Смайлы" aria-label="Смайлы"><span class="sr-only">Смайлы</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.3 14.4c.9 1.3 2.2 2 3.7 2s2.8-.7 3.7-2"/><circle cx="9" cy="9.8" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="9.8" r=".9" fill="currentColor" stroke="none"/></svg></button>
       <button class="icon-btn" data-action="attach-menu" title="Прикрепить картинку (файл или ссылка)">${icon('image',18)}</button>
       <button class="icon-btn" data-action="open-import" title="Вставить старую переписку из ВК — разложим по сообщениям">${icon('upload',18)}</button>
     </div>
