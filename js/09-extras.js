@@ -1848,6 +1848,7 @@ function renderIdeaCards(){
   if(!t.notes||!t.notes.length){ grid.innerHTML='<div class="ib-empty">Пока пусто. Создай первую карточку ниже.</div>'; return; }
   grid.innerHTML=t.notes.map((n,i)=>`
     <div class="ib-card st-${n.color||'plain'} sh-${n.shape||'plain'}${n.image?' ib-hasbg':''}" data-nid="${n.id}"${n.image?` style="background-image:url('${esc(n.image)}')"`:''}>
+      ${n.image?'<div class="ib-frost"></div>':''}
       <div class="ib-glass">
         <div class="ib-kind">${icon('edit',12)} карточка ${i+1} из ${t.notes.length}</div>
         ${n.title?`<h4>${esc(n.title)}</h4>`:''}
