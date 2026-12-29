@@ -14,9 +14,12 @@ function sortedChapters(t){
 }
 function renderStatusChips(){
   const el=$('#status-chips'); if(!el)return;
-  const n=f=>state.topics.filter(t=>f==='all'||(t.status||'active')===f).length;
-  el.innerHTML=[['all','Все'],['active','В работе'],['archived','Архив']].map(([f,l])=>
-    `<button class="chip ${ui.statusFilter===f?'active':''}" data-action="status-filter" data-f="${f}">${l}<span class="n">${n(f)}</span></button>`).join('');
+  const cnt = f => f==='all' ? state.topics.length
+    : f==='idea' ? state.topics.filter(isIdeaTopic).length
+    : f==='active' ? state.topics.filter(t=>(t.status||'active')==='active' && !isIdeaTopic(t)).length
+    : state.topics.filter(t=>(t.status||'active')===f).length;
+  el.innerHTML=[['all','Все'],['idea','Идеи'],['active','В работе'],['archived','Архив']].map(([f,l])=>
+    `<button class="chip ${ui.statusFilter===f?'active':''}" data-action="status-filter" data-f="${f}">${l}<span class="n">${cnt(f)}</span></button>`).join('');
 }
 function closeTopic(id){
   const t=topicById(id); if(!t)return;

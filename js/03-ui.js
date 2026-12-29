@@ -148,9 +148,16 @@ function renderFooter(){
 }
 
 /* ---------- ГАЛЕРЕЯ ---------- */
+function isIdeaTopic(t){
+  if((t.status||'active')==='archived') return false;
+  if(t.stage) return t.stage==='idea';
+  return topicMsgs(t.id).length===0;
+}
 function gallerySorted(){
   let arr = [...state.topics];
-  if(ui.statusFilter!=='all') arr = arr.filter(t=>(t.status||'active')===ui.statusFilter);
+  if(ui.statusFilter==='idea') arr = arr.filter(isIdeaTopic);
+  else if(ui.statusFilter==='active') arr = arr.filter(t=>(t.status||'active')==='active' && !isIdeaTopic(t));
+  else if(ui.statusFilter!=='all') arr = arr.filter(t=>(t.status||'active')===ui.statusFilter);
   if(ui.q){ const q = ui.q.toLowerCase();
     arr = arr.filter(t => (t.title+' '+t.desc).toLowerCase().includes(q)); }
   switch(ui.sort){
@@ -205,8 +212,10 @@ function renderGrid(){
   let html = arr.map((t,i)=>{
     const mm = topicMsgs(t.id), last = mm.length?mm[mm.length-1].ts:0;
     const chars = mm.reduce((s,m)=>s+(m.body||'').length,0);
+    const idea = (t.status||'active')!=='archived' && ((t.stage||'')==='idea' || (!t.stage && !mm.length));
+    const badge = t.status==='archived' ? ['book','архив'] : idea ? ['spark','идея'] : ['edit','в работе'];
     return `<article class="card" style="--i:${i}" data-action="open-topic" data-id="${t.id}" ${draggable?'draggable="true"':''}>
-      <div class="cover">${coverHTML(t.cover)}<span class="status-badge ${t.status==='archived'?'arch':''}">${icon(t.status==='archived'?'book':'edit',12)} ${t.status==='archived'?'архив':'в работе'}</span>
+      <div class="cover">${coverHTML(t.cover)}<span class="status-badge ${t.status==='archived'?'arch':''}">${icon(badge[0],12)} ${badge[1]}</span>
         ${draggable?`<span class="grip" title="Перетащите, чтобы поменять порядок">${icon('grip',16)}</span>`:''}
         <button class="cover-menu" data-action="card-menu" data-id="${t.id}" title="Действия с темой">${icon('dots',18)}</button>
       </div>
@@ -224,6 +233,8 @@ function renderGrid(){
     html = `<div class="empty" style="grid-column:1/-1"><h3>Ничего не нашлось по «${esc(ui.q)}»</h3><p>Попробуйте другое слово — или создайте новую тему с таким названием.</p><div class="row"><button class="btn btn-soft" data-action="reset-search">Сбросить поиск</button><button class="btn btn-primary" data-action="new-topic">${icon('plus',16)} Новая тема</button></div></div>`;
   } else if(!state.topics.length){
     html = `<div class="empty" style="grid-column:1/-1">${artHTML('tea')}<h3>Пока ни одной темы</h3><p>Создайте первую фото-карточку — и под ней начнётся ваша переписка на двоих. Или верните демо-архив, чтобы посмотреть, как всё устроено.</p><div class="row"><button class="btn btn-primary" data-action="new-topic">${icon('plus',16)} Создать первую тему</button><button class="btn btn-soft" data-action="empty-reseed">${icon('spark',16)} Вернуть демо-архив</button></div></div>`;
+  } else if(!arr.length && ui.statusFilter==='idea'){
+    html = `<div class="empty" style="grid-column:1/-1"><h3>Идей пока нет</h3><p>Здесь появятся темы на доске идей — пока в них нет сообщений. Создайте тему без галочки «Сразу к тексту».</p><div class="row"><button class="btn btn-primary" data-action="new-topic">${icon('plus',16)} Новая тема</button></div></div>`;
   } else {
     html += `<button class="card card-new" style="--i:${arr.length}" data-action="new-topic"><span class="plus">${icon('plus',26)}</span>Новая фото-тема<span style="font-size:12.5px;font-weight:700;color:var(--ink3)">картинка + название + ваша история</span></button>`;
   }
