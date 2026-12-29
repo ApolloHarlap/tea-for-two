@@ -1,8 +1,16 @@
-const CACHE = 'tea4two-v15';
+const CACHE = 'tea4two-v16';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css',
   './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/12-proxy.js', './js/04-cloud.js', './js/05-ai.js',
-  './js/06-reader.js', './js/07-guard.js', './js/08-events.js', './js/09-extras.js', './js/10-boot.js'];
+  './js/06-reader.js', './js/07-guard.js', './js/08-events.js', './js/09-extras.js', './js/xhs-emojis.js',
+  './js/13-emoji.js', './js/10-boot.js',
+  './assets/emojis-twemoji/1f919.svg', './assets/emojis-twemoji/1f5ff.svg', './assets/emojis-twemoji/1f90f.svg',
+  './assets/emojis-twemoji/1f611.svg', './assets/emojis-twemoji/1f975.svg', './assets/emojis-twemoji/1f923.svg',
+  './assets/emojis-twemoji/1f431.svg', './assets/emojis-twemoji/1f62c.svg', './assets/emojis-twemoji/270c.svg',
+  './assets/emojis-twemoji/1f449.svg', './assets/emojis-twemoji/1f448.svg',
+  './assets/emojis-xhs/laugh-cry.png', './assets/emojis-xhs/face-pull.png', './assets/emojis-xhs/shy.png',
+  './assets/emojis-xhs/heart-eyes.png', './assets/emojis-xhs/sweat.png', './assets/emojis-xhs/facepalm.png',
+  './assets/emojis-xhs/doge.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()));
