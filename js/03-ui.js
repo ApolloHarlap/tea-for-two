@@ -882,7 +882,6 @@ function renderLightbox(){
     else if(src.startsWith('data:')){ const a=document.createElement('a'); a.href=src; a.download='photo.jpg'; document.body.appendChild(a); a.click(); a.remove(); }
     else window.open(src,'_blank','noopener');
   };
-  const doNav=(d)=>{ e=>{ e.stopPropagation(); lbNav(d); }; };
   // десктоп: click
   $('#lb').addEventListener('click',e=>{ if(e.target.id==='lb') close(); });
   $('#lb-x').addEventListener('click',doClose);
@@ -940,10 +939,6 @@ function exportAll(){
   const sizeMB = (new Blob([JSON.stringify(data)]).size / 1048576).toFixed(1);
   downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), `tea-for-two-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.json`);
   toast(`Полный бэкап: ${state.topics.length} тем, ${state.messages.length} сообщений, ${sizeMB} МБ`,{icon:'download',dur:6000}); play('success');
-}
-function fullBackup(){
-  exportAll();
-  toast('Файл ушёл в загрузки — сохрани на внешний диск',{icon:'download',dur:7000});
 }
 function importAllFile(){
   pickFile('.json,application/json', f=>{
@@ -1326,7 +1321,37 @@ function toggleSound(){
   toast(state.settings.sound?'Звук включён':'Звук выключен',{icon:state.settings.sound?'vol':'volx'});
 }
 /* ---------- импорт одной/нескольких тем из JSON (ВК-архив) ---------- */
-function impUid(){ return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('t'+Date.now()+Math.random().toString(16).slice(2)); }
+function applyTopicImport(items, authorId, stage){
+  const addT=[], addM=[];
+  items.forEach(it=>{
+    const src=it.topic||{};
+    const id=uuid();
+    addT.push({
+      id, title:String(src.title||src.name||'Без названия').slice(0,140),
+      desc:src.desc||src.description||'', cover:src.cover||'art:tea',
+      sort:state.topics.length+addT.length, createdAt:Date.now(),
+      status:'active', stage: stage==='idea'?'idea':'fic'
+    });
+    (it.messages||[]).forEach(m=>{
+      const raw = m.ts ?? m.date ?? m.timestamp;
+      const num = Number(raw);
+      let ts = Number.isFinite(num) && num>0 ? num : Date.parse(raw||'');
+      if(!ts || isNaN(ts)) ts = Date.now();
+      addM.push({
+        id:uuid(), topicId:id,
+        author:(m.author==='a'||m.author==='b')?m.author:(authorId||'a'),
+        body:String(m.body||m.text||''), image:m.image||'',
+        ts, editedAt:null, reactions:{}
+      });
+    });
+  });
+  state.topics.push(...addT); state.messages.push(...addM);
+  persist();
+  if(cloud.client){ if(addT.length) dbUpsertTopics(addT); if(addM.length) dbInsertMsgs(addM); }
+  if(ui.view==='thread' && !topicById(ui.topicId)) goGallery();
+  else if(ui.view==='thread') renderThread(); else renderGallery();
+  toast(`Импортировано тем: ${addT.length}, сообщений: ${addM.length}`,{icon:'check'}); play('success');
+}
 function normTopicImport(data){
   let items=[];
   if(Array.isArray(data)) items=data.map(x=>({topic:x.topic||x, messages:x.messages||[]}));

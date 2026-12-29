@@ -325,4 +325,3 @@ function disconnectCloud(){
   renderHeader(); renderFooter(); renderDrawer(); renderFriendPresence();
   toast('Облако отключено — архив остался в этом браузере',{icon:'cloud'});
 }
-if(!prefs.readPos) prefs.readPos={};
