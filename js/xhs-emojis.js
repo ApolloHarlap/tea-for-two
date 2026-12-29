@@ -13,5 +13,6 @@ window.XHS_EMOJIS = [
   { id:'heart-eyes', label:'Глаза-сердечки',  src:'assets/emojis-xhs/heart-eyes.png' },
   { id:'sweat',      label:'Пот от стыда',    src:'assets/emojis-xhs/sweat.png' },
   { id:'facepalm',   label:'Закрывает лицо',  src:'assets/emojis-xhs/facepalm.png' },
-  { id:'doge',       label:'Doge',            src:'assets/emojis-xhs/doge.png' }
+  { id:'doge',       label:'Doge',            src:'assets/emojis-xhs/doge.png' },
+  { id:'yawning-cat', label:'Зевает в горшке', src:'assets/emojis-xhs/yawning-cat.svg' }
 ];

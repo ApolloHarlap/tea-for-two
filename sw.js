@@ -13,7 +13,7 @@ const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './assets/emojis-twemoji/1f602.svg',
   './assets/emojis-xhs/laugh-cry.png', './assets/emojis-xhs/face-pull.png', './assets/emojis-xhs/shy.png',
   './assets/emojis-xhs/heart-eyes.png', './assets/emojis-xhs/sweat.png', './assets/emojis-xhs/facepalm.png',
-  './assets/emojis-xhs/doge.png'];
+  './assets/emojis-xhs/doge.png', './assets/emojis-xhs/yawning-cat.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()));
