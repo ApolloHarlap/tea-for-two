@@ -343,6 +343,7 @@ function msgHTML(m){
   const re = m.reactions||{};
   const reCount = Object.keys(re).filter(k=>re[k]).length;
   const body = m.body||'';
+  const isSticker = !!m.sticker;
   const long = body.length > COLLAPSE_AT;
   const expanded = ui.expanded.has(m.id);
   let bodyHtml = '';
@@ -357,7 +358,9 @@ function msgHTML(m){
   if(m.image){
     imgHtml = m.image.startsWith('art:')
       ? `<div class="art-img" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">${ART[m.image.slice(4)]||''}</div>`
-      : `<img class="msg-img" src="${esc(m.image)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">`;
+      : isSticker
+        ? `<img class="msg-sticker" src="${esc(m.image)}" alt="Стикер от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="Стикер · ${stamp(m.ts)}">`
+        : `<img class="msg-img" src="${esc(m.image)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">`;
   }
   const inner = editing ? `
     <div class="edit-box">
@@ -369,7 +372,7 @@ function msgHTML(m){
         <button class="btn btn-primary btn-sm" data-action="edit-save" data-id="${m.id}">${icon('check',14)} Сохранить</button>
       </div>
     </div>` : `
-    <div class="bubble" style="${cvars(p.color)}" ${ui.selectMode?`data-action="msg-check" data-id="${m.id}"`:''}>
+    <div class="bubble${isSticker && !body ? ' sticker-only' : ''}" style="${cvars(p.color)}" ${ui.selectMode?`data-action="msg-check" data-id="${m.id}"`:''}>
       ${replyQuoteHTML(m)}${bodyHtml}${imgHtml}
     </div>
     <div class="msg-actions">
@@ -1354,7 +1357,7 @@ function applyTopicImport(items, authorId, stage){
       addM.push({
         id:uuid(), topicId:id,
         author:(m.author==='a'||m.author==='b')?m.author:(authorId||'a'),
-        body:String(m.body||m.text||''), image:m.image||'',
+        body:String(m.body||m.text||''), image:m.image||'', sticker:!!m.sticker,
         ts, editedAt:null, reactions:{}
       });
     });
