@@ -1,7 +1,7 @@
-const CACHE = 'tea4two-v12';
+const CACHE = 'tea4two-v13';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css',
-  './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/04-cloud.js', './js/05-ai.js',
+  './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/12-proxy.js', './js/04-cloud.js', './js/05-ai.js',
   './js/06-reader.js', './js/07-guard.js', './js/08-events.js', './js/09-extras.js', './js/10-boot.js'];
 
 self.addEventListener('install', e => {
@@ -39,7 +39,7 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
+  e.respondWith(caches.match(req, {ignoreSearch:true}).then(hit => hit || fetch(req).then(r => {
     const cp = r.clone();
     caches.open(CACHE).then(c => c.put(req, cp));
     return r;
