@@ -48,6 +48,7 @@ function readerParas(m){
   return body.split(/\n{2,}/).map(p=>`<p>${renderRich(p,'')}</p>`).join('')||'<p>…</p>';
 }
 function renderReaderPage(t){
+  if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   readerCleanup();
   const mm=topicMsgs(t.id), chs=sortedChapters(t), arch=t.status==='archived';
   let html='', open=false, num=0;
