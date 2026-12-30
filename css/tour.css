@@ -89,6 +89,23 @@
 .tour-final-actions{display:flex;gap:8px;margin-top:12px;flex:none}
 .tour-final-actions .btn{flex:1;justify-content:center}
 
+/* приглашение после обновления */
+.tour-invite{width:min(440px,100%)}
+.tour-invite .dlg-head h3{font-family:'Comfortaa','Nunito',sans-serif;font-size:18px;line-height:1.25}
+.tour-invite-ico{
+  flex:none;width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,var(--rose-soft),var(--amber-soft));color:var(--caramel);
+  border:1px solid color-mix(in srgb,var(--rose) 35%,var(--line));
+}
+.tour-invite-steps{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.tour-invite-step{
+  display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:9px;
+  background:var(--surface2);border:1px solid var(--line);
+  font-size:11px;font-weight:800;color:var(--ink2);line-height:1.2;
+}
+.tour-invite-step svg{color:var(--caramel);flex:none}
+.tour-invite .dlg-foot .btn{justify-content:center}
+
 .tour-launch{width:100%;justify-content:center;background:linear-gradient(120deg,var(--caramel),var(--rose));color:#fff;border:none}
 .tour-launch:hover{filter:brightness(1.04)}
 .tour-help-cta{
@@ -109,6 +126,11 @@
   .tour-card.final{padding:16px 14px 14px}
   .tour-card.final h3{font-size:19px}
   .tour-help-cta .btn{width:100%}
+  .tour-invite .dlg-head{padding:16px 16px 0}
+  .tour-invite .dlg-body{padding:14px 16px}
+  .tour-invite .dlg-foot{padding:0 16px 16px}
+  .tour-invite .dlg-foot .btn{flex:1}
+  .tour-invite-step{font-size:10.5px}
 }
 @media (prefers-reduced-motion: reduce){
   .tour-card,.tour-spot{transition:none !important;animation:none !important}
