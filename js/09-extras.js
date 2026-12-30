@@ -300,6 +300,7 @@ window.addEventListener('load',appBoot);
 Object.assign(IC,{
   pin:'<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/>',
   shield:'<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',
+  archive:'<path d="M4 8h16v12H4z"/><path d="M3 4h18v4H3zM9 12h6"/>',
   warning:'<path d="M12 2L2 20h20L12 2z"/><path d="M12 9v4M12 17h.01"/>',
   eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff:'<path d="M3 3l18 18"/><path d="M10.6 10.6a3 3 0 004.2 4.2"/><path d="M9.4 5.2A9.7 9.7 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.1"/><path d="M6.2 6.2A17 17 0 002 12s3.5 7 10 7a9.6 9.6 0 003.4-.6"/>',
@@ -603,7 +604,7 @@ Object.assign(IC,{
 function openHelp(){
   const root=$('#modal-root');
   root.innerHTML=`<div class="scrim" data-scrim><div class="dialog wide" role="dialog" aria-modal="true">
-    <div class="dlg-head"><h3>${icon('help',18)} Как тут всё устроено</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-head"><h3>${icon('help',18)} Шпаргалка и горячие клавиши</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
     <div class="dlg-body thin-scroll"><div class="help-grid">
       <div class="help-sec"><h5>${icon('board',15)} Альбомы</h5><p>Каждая карточка — фото-тема со своей перепиской. Карточки можно перетаскивать за уголок, сортировать, искать и прятать в архив. Кнопка «Виды» запоминает удобную раскладку одним нажатием.</p></div>
       <div class="help-sec"><h5>${icon('chat',15)} В диалоге</h5><p>Ответы — кнопка со стрелкой, сердечки — реакция, карандаш — правка (удалённое возвращается через «Вернуть»). Текст оформляется: выдели и нажми Ctrl+B / I / U или кнопки B I U S над полем ввода. Черновик не теряется, если уйти.</p></div>
@@ -791,7 +792,7 @@ function openTopicHub(){
       <button class="btn btn-soft btn-sm hub-edit" data-action="edit-topic" data-id="${t.id}" aria-label="Изменить тему: название, обложка, описание">${icon('edit',15)} Изменить</button>
       <button class="icon-btn hub-close" data-action="hub-close" aria-label="Закрыть меню">${icon('x',18)}</button>
     </div>
-    <div class="hub-section">Материалы темы</div>
+    <div class="hub-section">Материалы</div>
     <button class="hub-row ${isOpen?'on':''}" data-action="board-toggle">${icon('board',18)}<span class="hub-row-txt"><b>Пинборд</b><small>${pin} фото и файлов</small></span><span class="hub-badge">${pin}</span><span class="hub-chev">›</span></button>
     <button class="hub-row" data-action="notes-open">${icon('edit',18)}<span class="hub-row-txt"><b>Доска идей</b><small>${cards} карточек</small></span><span class="hub-chev">›</span></button>
     <button class="hub-row" data-action="open-canon">${icon('shield',18)}<span class="hub-row-txt"><b>Канон</b><small>правила и состав</small></span><span class="hub-chev">›</span></button>
@@ -1551,6 +1552,7 @@ Object.assign(IC,{
 const TOOLS_HIDE=['global-search','notify-toggle','install-app','open-help','open-memory','open-calendar','acct-menu'];
 function toolsMenu(anchor){
   const items=[
+    {icon:'spark',label:'Интерактивный тур: что нового',fn:()=>{ if(typeof tourStart==='function') tourStart(); }},
     {icon:'search',label:'Поиск по всему архиву · Ctrl+K',fn:openGlobalSearch},
     {icon:prefs.notify?'bell':'bellOff',label:'Уведомления: '+(prefs.notify?'включены':'выключены'),fn:toggleNotify},
     {icon:'clock',label:'Воспоминания: случайное / в этот день',fn:()=>openMemory('random')},
@@ -1683,6 +1685,7 @@ function wdIsAuthErr(e){
   return s===401||s===403||e.code==='PGRST301'||/invalid api key|jwt|permission denied|row-level security/i.test(m);
 }
 function wdProbe(){
+  if(window.__tourActive){ wdSchedule(); return; }
   if(!cloud.client || wdProbing){ wdSchedule(); return; }
   wdProbing=true;
   const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('wd timeout')),8000));

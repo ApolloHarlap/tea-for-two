@@ -142,6 +142,7 @@ function stopPolling(){
   play('success');
 }
 function pollTick(){
+  if(window.__tourActive) return;
   if(!cloud.client||!cloud.subscribed) return;
   const now=Date.now();
   if(now-pollLast<3000) return;
@@ -316,6 +317,7 @@ async function pushLocal(force){
   const isEmpty = v => v==null || (Array.isArray(v)&&!v.length) || (typeof v==='object'&&!Array.isArray(v)&&!Object.keys(v).length) || v==='';
   const upT=[];
   state.topics.forEach(t=>{
+    if(t.local || t.bot) return;
     const c=cT.get(t.id);
     if(!c){ upT.push(rowTopic(t)); return; }
     const row=rowTopic(t); let changed=false;
@@ -326,7 +328,7 @@ async function pushLocal(force){
     ['title','description','cover','status'].forEach(k=>{ if(c[k]) row[k]=c[k]; });
     if(changed) upT.push(row);
   });
-  const addM=state.messages.filter(m=>!cM.has(m.id));
+  const addM=state.messages.filter(m=>!cM.has(m.id) && !isLocalTopic(m.topicId));
   dbUpsertProfiles();
   if(upT.length) cloud.client.from('topics').upsert(upT).then(({error})=>cloudErr(error));
   if(addM.length) dbInsertMsgs(addM);
