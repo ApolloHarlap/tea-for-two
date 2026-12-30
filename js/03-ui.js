@@ -268,7 +268,7 @@ function openTopic(id, opts={}){
   ui.view = 'thread'; ui.topicId = id;
   if(window.teaSyncRoute) window.teaSyncRoute({tea:'topic',id}, '#t='+id);
   else if(!(history.state&&history.state.tea==='topic'&&history.state.id===id)) history.pushState({tea:'topic',id},'','#t='+id);
-  ui.mq = ''; ui.selectMode = false; ui.selected.clear(); ui.editingId = null; ui.attach = null; ui.pasteText = null; ui.replyTo = null;
+  ui.mq = ''; ui.selectMode = false; ui.selected.clear(); ui.editingId = null; ui.attach = null; ui.attachs = []; ui.pasteText = null; ui.replyTo = null;
   ui.reader = t.status==='archived';
   ui.author = t.bot ? 'all' : (prefs.authorByTopic[id] || 'all');
   if(!opts.thread && isIdeaTopic(t) && t.status!=='archived' && typeof openIdeaBoard==='function'){
@@ -361,13 +361,43 @@ function filteredMsgs(){
   return mm;
 }
 
+const MAX_ATTACH = 15;
+function msgImages(m){
+  if(!m) return [];
+  if(m.sticker && m.image) return [m.image];
+  if(Array.isArray(m.images)) return m.images.filter(Boolean);
+  return m.image ? [m.image] : [];
+}
+function hasAttach(){ return !!(ui.attach || (Array.isArray(ui.attachs) && ui.attachs.length)); }
+function msgImagesHTML(m, cap){
+  const p = P(m.author);
+  const imgs = msgImages(m);
+  if(!imgs.length) return '';
+  const isSticker = !!m.sticker;
+  if(imgs.length === 1 || isSticker){
+    const src = imgs[0];
+    return src.startsWith('art:')
+      ? `<div class="art-img" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">${ART[src.slice(4)]||''}</div>`
+      : isSticker
+        ? `<img class="msg-sticker" src="${esc(src)}" alt="Стикер от ${esc(p.name)}" loading="lazy">`
+        : `<img class="msg-img" src="${esc(src)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">`;
+  }
+  const show = imgs.slice(0,4), more = imgs.length - 4;
+  return `<div class="msg-collage n-${Math.min(imgs.length,4)}" role="group" aria-label="Альбом: ${imgs.length} фото">${show.map((src,i)=>{
+    const inner = src.startsWith('art:')
+      ? (ART[src.slice(4)]||'')
+      : `<img src="${esc(src)}" alt="Фото ${i+1} из ${imgs.length} от ${esc(p.name)}" loading="lazy">`;
+    return `<button type="button" class="msg-collage-item" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(cap||'')}" aria-label="Открыть фото ${i+1} из ${imgs.length}">${inner}${more>0&&i===3?`<span class="msg-collage-more">+${more}</span>`:''}</button>`;
+  }).join('')}</div>`;
+}
+
 function msgHTML(m){
   const p = P(m.author);
   const mine = m.author === identity;
   const sel = ui.selected.has(m.id);
   const editing = ui.editingId === m.id;
   const re = m.reactions||{};
-  const reCount = Object.keys(re).filter(k=>re[k]).length;
+  const reCount = Object.keys(re).filter(k=>k!=='__album' && re[k]).length;
   const body = m.body||'';
   const isSticker = !!m.sticker;
   const long = body.length > COLLAPSE_AT;
@@ -380,14 +410,7 @@ function msgHTML(m){
   } else {
     bodyHtml = renderRich(body, ui.mq) + (long?`<br><button class="collapse-btn" data-action="msg-expand" data-id="${m.id}">${icon('up',14)} Свернуть</button>`:'');
   }
-  let imgHtml = '';
-  if(m.image){
-    imgHtml = m.image.startsWith('art:')
-      ? `<div class="art-img" data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">${ART[m.image.slice(4)]||''}</div>`
-      : isSticker
-        ? `<img class="msg-sticker" src="${esc(m.image)}" alt="Стикер от ${esc(p.name)}" loading="lazy">`
-        : `<img class="msg-img" src="${esc(m.image)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">`;
-  }
+  const imgHtml = msgImagesHTML(m, `${p.name} · ${stamp(m.ts)}`);
   const inner = editing ? `
     <div class="edit-box">
       <textarea id="edit-area" data-input="edit-area" class="thin-scroll">${esc(ui.editDraft)}</textarea>
@@ -653,8 +676,8 @@ function bindComposer(){
   if(!ta) return;
   ta.addEventListener('paste', e=>{
     const files = e.clipboardData && e.clipboardData.files;
-    if(files && files.length && files[0].type.startsWith('image/')){
-      e.preventDefault(); attachFile(files[0]); return;
+    if(files && files.length && Array.from(files).some(f=>String(f.type||'').startsWith('image/'))){
+      e.preventDefault(); attachFiles(files); return;
     }
     const text = e.clipboardData ? e.clipboardData.getData('text') : '';
     if(text && looksLikeVK(text)){
@@ -666,7 +689,7 @@ function bindComposer(){
   c.addEventListener('dragleave', ()=>c.classList.remove('dragover'));
   c.addEventListener('drop', e=>{
     c.classList.remove('dragover');
-    if(e.dataTransfer.files && e.dataTransfer.files.length){ e.preventDefault(); attachFile(e.dataTransfer.files[0]); }
+    if(e.dataTransfer.files && e.dataTransfer.files.length){ e.preventDefault(); attachFiles(e.dataTransfer.files); }
   });
 }
 function composerInput(){
@@ -676,20 +699,31 @@ function composerInput(){
   const v = ta.value;
   const words = v.trim() ? v.trim().split(/\s+/).length : 0;
   $('#char-count').innerHTML = `<b>${fmt(v.length)}</b> знаков · <b>${fmt(words)}</b> слов <span class="inf" title="Ограничения на длину нет">· ∞</span>`;
-  $('#send-btn').disabled = !v.trim() && !ui.attach; saveDraft();
+  $('#send-btn').disabled = !v.trim() && !hasAttach(); saveDraft();
   if(typeof renderStickerSuggest === 'function') renderStickerSuggest();
   if(typeof updateTautIndicator === 'function') updateTautIndicator();
   sendTyping();
 }
 function renderAttach(){
   const slot = $('#attach-slot'); if(!slot) return;
-  slot.innerHTML = ui.attach ? `<div class="attach-prev">
-      ${ui.attach.startsWith('art:')?artHTML(ui.attach.slice(4)):`<img src="${esc(ui.attach)}" alt="">`}
-      <span>Картинка готова к отправке</span>
-      <button class="mini-btn danger" data-action="attach-remove" title="Убрать">${icon('x',15)}</button>
-    </div>` : '';
+  const imgs = (ui.attachs||[]).filter(Boolean);
+  if(imgs.length){
+    slot.innerHTML = `<div class="attach-strip" role="list" aria-label="Прикреплённые фото: ${imgs.length}">
+      ${imgs.map((src,i)=>`<div class="attach-thumb" role="listitem">
+        ${src.startsWith('art:')?artHTML(src.slice(4)):`<img src="${esc(src)}" alt="Фото ${i+1}" loading="lazy">`}
+        <button class="attach-x" type="button" data-action="attach-remove" data-i="${i}" title="Убрать фото" aria-label="Убрать фото ${i+1}">${icon('x',13)}</button>
+      </div>`).join('')}
+      <button class="attach-more" type="button" data-action="attach-more" title="Добавить ещё фото" aria-label="Добавить ещё фото">${icon('plus',17)}<span>${imgs.length}/${MAX_ATTACH}</span></button>
+    </div>`;
+  } else {
+    slot.innerHTML = ui.attach ? `<div class="attach-prev">
+        ${ui.attach.startsWith('art:')?artHTML(ui.attach.slice(4)):`<img src="${esc(ui.attach)}" alt="">`}
+        <span>Картинка готова к отправке</span>
+        <button class="mini-btn danger" data-action="attach-remove" title="Убрать">${icon('x',15)}</button>
+      </div>` : '';
+  }
   const btn = $('#send-btn'), ta = $('#composer-ta');
-  if(btn && ta) btn.disabled = !ta.value.trim() && !ui.attach;
+  if(btn && ta) btn.disabled = !ta.value.trim() && !hasAttach();
 }
 function renderPasteHint(){
   const slot = $('#paste-slot'); if(!slot) return;
@@ -700,34 +734,58 @@ function renderPasteHint(){
   </div>` : '';
 }
 async function attachFile(file){
-  if(!file || !file.type.startsWith('image/')){ toast('Это не картинка — прикрепите изображение.',{icon:'image'}); play('error'); return; }
-  if(file.size > 12*1024*1024){ toast('Файл больше 12 МБ — лучше вставьте ссылкой.',{icon:'image'}); play('error'); return; }
-  try{
-    const url = await fileToDataURL(file, cloud.client ? 1100 : 1400, cloud.client ? 0.72 : 0.85);
-    ui.attach = url; renderAttach(); play('pop');
-  }catch(e){ toast('Не удалось прочитать картинку.',{icon:'image'}); play('error'); }
+  return attachFiles([file]);
+}
+async function attachFiles(files){
+  const list = Array.from(files||[]).filter(f=>f && String(f.type||'').startsWith('image/'));
+  if(!list.length){ toast('Это не картинки — прикрепите изображения.',{icon:'image'}); play('error'); return; }
+  if(!Array.isArray(ui.attachs)) ui.attachs = [];
+  if(ui.attach && !ui.attachs.length){
+    const v = String(ui.attach);
+    if(v.startsWith('file:') || v.startsWith('art:')) ui.attach = null;
+    else ui.attachs = [ui.attach];
+  }
+  let ok = 0, skipped = 0;
+  for(const file of list){
+    if(ui.attachs.length >= MAX_ATTACH){ skipped++; continue; }
+    if(file.size > 12*1024*1024){ skipped++; continue; }
+    try{
+      const url = await fileToDataURL(file, cloud.client ? 1100 : 1400, cloud.client ? 0.72 : 0.85);
+      ui.attachs.push(url); ok++;
+    }catch(e){ skipped++; }
+  }
+  if(ok){
+    ui.attach = ui.attachs[0];
+    renderAttach(); composerInput(); play('pop');
+    if(ok > 1) toast(`Добавлено фото: ${ok}`, {icon:'image'});
+  }
+  if(skipped) toast(`Не добавлено: ${skipped}${ui.attachs.length>=MAX_ATTACH?` · лимит ${MAX_ATTACH} фото`:''}`, {icon:'warning'});
 }
 function fileToDataURL(file, max=1400, q=.85){
   return new Promise((res, rej)=>{
     const img = new Image();
     const u = URL.createObjectURL(file);
+    const keepAlpha = /^image\/png$/i.test(String(file.type||''));
     img.onload = ()=>{
       let side = max, quality = q;
       const draw = ()=>{
         const sc = Math.min(1, side/Math.max(img.width, img.height));
         const cv = document.createElement('canvas');
         cv.width = Math.round(img.width*sc); cv.height = Math.round(img.height*sc);
-        const cx = cv.getContext('2d');
-        cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height);
+        const cx = cv.getContext('2d', {alpha:keepAlpha});
+        if(keepAlpha) cx.clearRect(0,0,cv.width,cv.height);
+        else { cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height); }
         cx.drawImage(img,0,0,cv.width,cv.height);
-        return cv.toDataURL('image/jpeg', quality);
+        return cv.toDataURL(keepAlpha?'image/png':'image/jpeg', quality);
       };
       let out = draw();
       if(cloud.client){
         let guard = 0;
         while(out.length > 180000 && guard < 6){
           guard++;
-          if(quality > 0.5) quality -= 0.12; else side = Math.round(side*0.8);
+          if(keepAlpha) side = Math.round(side*0.8);
+          else if(quality > 0.5) quality -= 0.12;
+          else side = Math.round(side*0.8);
           out = draw();
         }
       }
@@ -744,17 +802,26 @@ function pickFile(accept, cb){
   inp.addEventListener('change', ()=>{ if(inp.files[0]) cb(inp.files[0]); inp.remove(); });
   document.body.appendChild(inp); inp.click();
 }
+function pickFiles(accept, cb){
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = accept; inp.multiple = true; inp.style.display = 'none';
+  inp.addEventListener('change', ()=>{ const files=Array.from(inp.files||[]); inp.remove(); if(files.length) cb(files); });
+  document.body.appendChild(inp); inp.click();
+}
 function sendMessage(){
   const ta = $('#composer-ta'); if(!ta) return;
   const body = ta.value.trim();
-  if(!body && !ui.attach) return;
+  const imgs = (ui.attachs||[]).filter(Boolean);
+  if(!body && !imgs.length && !ui.attach) return;
   if(typeof toggleEmojiPanel === 'function') toggleEmojiPanel(false);
   if(typeof closeTautPanel === 'function') closeTautPanel();
-  const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image:ui.attach||'', ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
+  const image = imgs[0] || ui.attach || '';
+  const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image, ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
+  if(imgs.length) m.images = imgs.slice();
   state.messages.push(m);
   persist(); dbInsertMsgs([m]);
     checkCanon(m);
-  ta.value = ''; prefs.drafts[ui.topicId]=''; LS.set(K.prefs,prefs); ui.attach = null; ui.pasteText = null; ui.replyTo = null; renderReplyBar();
+  ta.value = ''; prefs.drafts[ui.topicId]=''; LS.set(K.prefs,prefs); ui.attach = null; ui.attachs = []; ui.pasteText = null; ui.replyTo = null; renderReplyBar();
   renderPasteHint(); renderAttach(); composerInput();
   renderList(true); pinThreadEnd();
   play('send');
@@ -1014,7 +1081,10 @@ function setIdentity(k){
 /* ---------- ЛАЙТБОКС с листанием ---------- */
 let lbList=[], lbIdx=0, lbZoom=1, lbPanX=0, lbPanY=0;
 function lbItems(){
-  if(ui.view==='thread'&&ui.topicId) return topicMsgs(ui.topicId).filter(m=>m.image&&!m.sticker&&!isFileAtt(m.image)).map(m=>({id:m.id,src:m.image,cap:`${P(m.author).name} · ${stamp(m.ts)}`}));
+  if(ui.view==='thread'&&ui.topicId){
+    return topicMsgs(ui.topicId).filter(m=>!m.sticker && msgImages(m).some(src=>!isFileAtt(src)))
+      .flatMap(m=>msgImages(m).filter(src=>!isFileAtt(src)).map(src=>({id:m.id,src,cap:`${P(m.author).name} · ${stamp(m.ts)}`})));
+  }
   return [];
 }
 function lbNav(d){ if(lbList.length<2) return; lbIdx=(lbIdx+d+lbList.length)%lbList.length; renderLightbox(); play('ui'); }
@@ -1113,7 +1183,8 @@ function renderLightbox(){
 }
 function openLightbox(src, cap, msgId){
   lbList=lbItems();
-  lbIdx = msgId ? lbList.findIndex(x=>x.id===msgId) : -1;
+  lbIdx = msgId ? lbList.findIndex(x=>x.id===msgId && x.src===src) : -1;
+  if(lbIdx<0 && msgId) lbIdx=lbList.findIndex(x=>x.id===msgId);
   if(lbIdx<0) lbIdx=lbList.findIndex(x=>x.src===src);
   if(lbIdx<0){ lbList=[{id:msgId||null,src:src,cap:cap||''}]; lbIdx=0; }
   renderLightbox();

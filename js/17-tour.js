@@ -10,7 +10,7 @@
 const TOUR_KEY = 'tea4two.tour.session';
 const TOUR_DONE_KEY = 'tea4two.tour.done';
 const TOUR_PROMPT_KEY = 'tea4two.tour.prompt';
-const TOUR_RELEASE = '35'; // менять вместе с версией кэша
+const TOUR_RELEASE = '35'; // версия приглашения тура, не кэша
 const TOUR_STICKER_ID = 'tour-training-sticker';
 const TOUR_STICKER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <rect width="256" height="256" rx="56" fill="#2A1B24"/>

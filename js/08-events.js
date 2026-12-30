@@ -55,7 +55,7 @@ document.addEventListener('click', e=>{
     case 'lightbox': e.stopPropagation(); openLightbox(el.dataset.src, el.dataset.cap, el.dataset.mid); break;
     case 'send': sendMessage(); break;
     case 'attach-menu': openMenu(el, [
-      {icon:'upload', label:'Загрузить с устройства', fn:()=>pickFile('image/*', attachFile)},
+      {icon:'upload', label:'Загрузить фото (можно несколько)', fn:()=>pickFiles('image/*', attachFiles)},
       {icon:'link', label:'Вставить ссылку', fn:()=>{
         const root = $('#modal-root');
         root.innerHTML = `<div class="scrim" data-scrim><div class="dialog"><div class="dlg-head"><h3>Картинка по ссылке</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
@@ -65,11 +65,18 @@ document.addEventListener('click', e=>{
         root.querySelector('[data-scrim]').addEventListener('click', ev=>{ if(ev.target.hasAttribute('data-scrim')) closeModal(); });
         $('#att-ok').addEventListener('click', ()=>{ const v = $('#att-url').value.trim();
           if(!/^https?:\/\//.test(v)){ $('#att-url').classList.add('err'); play('error'); return; }
-          ui.attach = v; closeModal(); renderAttach(); play('pop'); });
+          ui.attach = v; ui.attachs = []; closeModal(); renderAttach(); play('pop'); });
         setTimeout(()=>$('#att-url').focus(),60);
       }}
     ]); break;
-    case 'attach-remove': ui.attach = null; renderAttach(); break;
+    case 'attach-remove': {
+      const i = Number(el.dataset.i);
+      if(Number.isInteger(i) && ui.attachs && ui.attachs[i] !== undefined){
+        ui.attachs.splice(i,1); ui.attach = ui.attachs[0] || null;
+      } else { ui.attach = null; ui.attachs = []; }
+      renderAttach(); composerInput(); break;
+    }
+    case 'attach-more': pickFiles('image/*', attachFiles); break;
     case 'open-import': importModal(); break;
     case 'paste-split': { const txt = ui.pasteText; ui.pasteText = null; renderPasteHint();
       const ta = $('#composer-ta'); if(ta){ ta.value=''; composerInput(); }

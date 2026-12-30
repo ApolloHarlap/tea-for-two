@@ -314,6 +314,7 @@ if(!prefs.boardFilter) prefs.boardFilter='all';
 if(!prefs.boardType) prefs.boardType='all';
 if(prefs.boardQ==null) prefs.boardQ='';
 const boardSel=new Set();
+const boardAlbums=new Set();
 let boardDrag=null;
 
 function isNarrowBoard(){ return window.innerWidth<=1020; }
@@ -328,10 +329,10 @@ function pinState(t,id){ return (t&&t.pins&&t.pins[id]&&t.pins[id].s)||''; }
 function boardItems(){
   const t=topicById(ui.topicId); if(!t) return [];
   return topicMsgs(t.id).filter(m=>{
-    if(m.image) return true;
+    if(msgImages(m).length) return true;
     if(m.body){ const st=pinState(t,m.id); if(st==='pin') return true; }
     return false;
-  }).map(m=>({m:m,kind:m.image?attKind(m.image):'text',st:pinState(t,m.id),o:(t.pins&&t.pins[m.id]&&t.pins[m.id].o)||0}));
+  }).map(m=>{ const imgs=msgImages(m); return {m:m,kind:imgs.length?attKind(imgs[0]):'text',st:pinState(t,m.id),o:(t.pins&&t.pins[m.id]&&t.pins[m.id].o)||0}; });
 }
 function setPinState(id,s){
   const t=topicById(ui.topicId); if(!t) return;
@@ -358,7 +359,7 @@ async function attachDoc(file){
   if(file.size>2*1024*1024){ toast('Файл больше 2 МБ — лучше поделиться ссылкой.',{icon:'file'}); play('error'); return; }
   if(cloud.client && file.size>600*1024) toast('Файл крупный: у подруги он может появиться только после «Обновить из облака».',{icon:'cloud',dur:6500});
   const r=new FileReader();
-  r.onload=()=>{ ui.attach='file:'+JSON.stringify({n:file.name,t:file.type||'application/octet-stream',s:file.size,d:String(r.result)}); renderAttach(); play('pop'); };
+  r.onload=()=>{ ui.attach='file:'+JSON.stringify({n:file.name,t:file.type||'application/octet-stream',s:file.size,d:String(r.result)}); ui.attachs=[]; renderAttach(); play('pop'); };
   r.onerror=()=>{ toast('Не удалось прочитать файл.',{icon:'file'}); play('error'); };
   r.readAsDataURL(file);
 }
@@ -375,10 +376,22 @@ function tileHTML(x){
     const lb=m.sticker?'':` data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
     thumb=`<button class="pb-thumb"${lb}>${ART[m.image.slice(4)]||''}</button>`;
   } else {
-    const lb=m.sticker?'':` data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
-    thumb=`<button class="pb-thumb"${lb}><img src="${esc(m.image)}" alt="" loading="lazy"></button>`;
+    const imgs=msgImages(m);
+    if(imgs.length>1 && !m.sticker){
+      const open=boardAlbums.has(m.id), first=imgs[0];
+      const cover=first.startsWith('art:')?artHTML(first.slice(4)):`<img src="${esc(first)}" alt="" loading="lazy">`;
+      thumb=`<div class="pb-album">
+        <button class="pb-album-cover" data-action="board-album-toggle" data-id="${m.id}" title="${open?'Свернуть альбом':'Развернуть альбом'}">${cover}<span class="pb-album-count">${icon('image',11)} ${imgs.length}</span></button>
+        <button class="pb-album-expand" data-action="board-album-toggle" data-id="${m.id}">${icon(open?'up':'down',13)} ${open?'Свернуть альбом':'Развернуть альбом'}</button>
+        <div class="pb-album-grid"${open?'':' hidden'}>${imgs.map((src,i)=>`<button class="pb-album-thumb" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}" title="Фото ${i+1} из ${imgs.length}">${src.startsWith('art:')?artHTML(src.slice(4)):`<img src="${esc(src)}" alt="" loading="lazy">`}</button>`).join('')}</div>
+      </div>`;
+    } else {
+      const lb=m.sticker?'':` data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
+      thumb=`<button class="pb-thumb"${lb}><img src="${esc(m.image)}" alt="" loading="lazy"></button>`;
+    }
   }
-  return `<div class="pb-tile ${x.st==='pin'?'pinned':''} ${x.st==='hide'?'hidden':''} ${sel?'sel':''}" data-mid="${m.id}" ${x.st==='pin'?'draggable="true"':''}>
+  const albumCls = x.kind==='image' && msgImages(m).length>1 && !m.sticker ? ' pb-album-tile' : '';
+  return `<div class="pb-tile ${x.st==='pin'?'pinned':''} ${x.st==='hide'?'hidden':''} ${sel?'sel':''}${albumCls}" data-mid="${m.id}" ${x.st==='pin'?'draggable="true"':''}>
     <span class="pb-check" data-action="board-sel" data-id="${m.id}">${sel?icon('check',12):''}</span>
     ${x.st==='pin'?`<span class="pb-badge">${icon('pin',11)}</span>`:''}
     ${thumb}
@@ -510,7 +523,7 @@ renderList=function(sb){
   renderBoard(); syncBoardToggle();
 };
 const _goGalleryBoard=goGallery;
-goGallery=function(){ boardSel.clear(); _goGalleryBoard(); mountBoard(); };
+goGallery=function(){ boardSel.clear(); boardAlbums.clear(); _goGalleryBoard(); mountBoard(); };
 const _renderAttachBoard=renderAttach;
 renderAttach=function(){
   _renderAttachBoard();
@@ -520,7 +533,7 @@ renderAttach=function(){
     <span>${esc(f.n)} · ${esc(humanSize(f.s))}</span>
     <button class="mini-btn danger" data-action="attach-remove" title="Убрать">${icon('x',15)}</button></div>`;
   const btn=$('#send-btn'), ta=$('#composer-ta');
-  if(btn&&ta) btn.disabled=!ta.value.trim()&&!ui.attach;
+  if(btn&&ta) btn.disabled=!ta.value.trim()&&!hasAttach();
 };
 const _attachFileBoard=attachFile;
 attachFile=async function(file){
@@ -554,6 +567,7 @@ document.addEventListener('click',e=>{
   if(a==='board-toggle'){ closeTopicSheet(); setBoardOpen(!boardOpen()); mountBoard(); renderBoard(); syncBoardToggle(); play('ui'); }
   else if(a==='board-close'){ setBoardOpen(false); mountBoard(); syncBoardToggle(); play('ui'); }
   else if(a==='board-filter'){ prefs.boardFilter=el.dataset.f; LS.set(K.prefs,prefs); renderBoard(); play('ui'); }
+  else if(a==='board-album-toggle'){ if(boardAlbums.has(id)) boardAlbums.delete(id); else boardAlbums.add(id); renderBoard(); play('ui'); }
   else if(a==='board-pin'){ const t=topicById(ui.topicId); setPinState(id, pinState(t,id)==='pin'?'':'pin'); }
   else if(a==='board-hide'){ const t=topicById(ui.topicId); setPinState(id, pinState(t,id)==='hide'?'':'hide'); }
   else if(a==='board-jump'){ if(ui.reader){ ui.reader=false; renderThread(); setTimeout(()=>jumpToMsg(id),280); } else jumpToMsg(id); }
@@ -1170,13 +1184,10 @@ function openComposeFull(){
     else if(a==='toggle-tools'){ $('#cf-tools').classList.toggle('show'); }
     else if(a==='send'){ sync(); root.innerHTML=''; sendMessage(); }
     else if(a==='attach'){
-      pickFile('image/*', async f => {
-        try {
-          const url = await fileToDataURL(f, cloud.client ? 1100 : 1400, cloud.client ? 0.72 : 0.85);
-          sync(); root.innerHTML='';
-          ui.attach = url; renderAttach();
-          toast('Картинка прикреплена', {icon:'image'});
-        } catch(e){}
+      pickFiles('image/*', async files => {
+        await attachFiles(files);
+        sync(); root.innerHTML='';
+        toast('Фото прикреплены', {icon:'image'});
       });
     }
   };
@@ -1277,7 +1288,15 @@ async function teaUpload(dataURL){
   if(error) throw error;
   return cloud.client.storage.from(TEA_BUCKET).getPublicUrl(path).data.publicUrl;
 }
-async function teaMsgRow(m){ if(isLocalTopic(m.topicId)) return m; if(isDataImg(m.image)&&cloud.client){ try{ m.image=await teaUpload(m.image); }catch(e){} } return m; }
+async function teaMsgRow(m){
+  if(isLocalTopic(m.topicId)) return m;
+  const list=msgImages(m);
+  for(let i=0;i<list.length;i++){
+    if(isDataImg(list[i])&&cloud.client){ try{ list[i]=await teaUpload(list[i]); }catch(e){} }
+  }
+  if(list.length){ m.image=list[0]; if(Array.isArray(m.images)) m.images=list; }
+  return m;
+}
 const _dbInsertMsgsStorage=dbInsertMsgs;
 dbInsertMsgs=async function(arr){ for(const m of arr) await teaMsgRow(m); return _dbInsertMsgsStorage(arr); };
 const _dbUpdateMsgStorage=dbUpdateMsg;
@@ -1289,7 +1308,17 @@ dbUpdateTopic=async function(t){ await teaTopicRow(t); return _dbUpdateTopicStor
 const _dbUpsertTopicsStorage=dbUpsertTopics;
 dbUpsertTopics=async function(arr){ for(const t of arr) await teaTopicRow(t); return _dbUpsertTopicsStorage(arr); };
 const _sendMessageStorage=sendMessage;
-sendMessage=async function(){ if(!isLocalTopic(ui.topicId) && isDataImg(ui.attach)&&cloud.client){ try{ ui.attach=await teaUpload(ui.attach); renderAttach(); }catch(e){} } return _sendMessageStorage(); };
+sendMessage=async function(){
+  if(!isLocalTopic(ui.topicId) && cloud.client){
+    const list=Array.isArray(ui.attachs)?ui.attachs:[];
+    for(let i=0;i<list.length;i++){
+      if(isDataImg(list[i])){ try{ list[i]=await teaUpload(list[i]); }catch(e){} }
+    }
+    if(!list.length && isDataImg(ui.attach)){ try{ ui.attach=await teaUpload(ui.attach); }catch(e){} }
+    if(list.length) ui.attach=list[0];
+  }
+  return _sendMessageStorage();
+};
 const _pushLocalStorage=pushLocal;
 pushLocal=async function(f){ await migrateMedia(); return _pushLocalStorage(f); };
 
@@ -1345,7 +1374,7 @@ document.addEventListener('error',async e=>{
 async function migrateMedia(){
   if(!cloud.client){ toast('Сначала подключи облако',{icon:'cloud'}); return; }
   const jobs=[];
-  state.messages.forEach(m=>{ if(isDataImg(m.image) && !isLocalTopic(m.topicId)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
+  state.messages.forEach(m=>{ if(msgImages(m).some(isDataImg) && !isLocalTopic(m.topicId)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
   state.topics.forEach(t=>{
     const need=isDataImg(t.cover)||(Array.isArray(t.notes)&&t.notes.some(n=>isDataImg(n.image)));
     if(need) jobs.push(()=>teaTopicRow(t).then(()=>dbUpdateTopic(t)));
@@ -1368,7 +1397,10 @@ async function fullBackup(){
     if(!b) return src;
     return await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(String(r.result)); r.onerror=()=>res(src); r.readAsDataURL(b); });
   };
-  for(const m of clone.messages) if(m.image) m.image=await toData(m.image);
+  for(const m of clone.messages){
+    if(m.image) m.image=await toData(m.image);
+    if(Array.isArray(m.images)) m.images=await Promise.all(m.images.map(toData));
+  }
   for(const t of clone.topics){
     if(t.cover) t.cover=await toData(t.cover);
     if(Array.isArray(t.notes)) for(const n of t.notes) if(n.image) n.image=await toData(n.image);
