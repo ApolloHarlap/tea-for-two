@@ -79,6 +79,8 @@ async function cloudProceed(silent=false){
   const [rt,rm,rp]=await Promise.all([client.from('topics').select('*').order('sort'),client.from('messages').select('*').order('ts'),client.from('profiles').select('*')]);
   if(rt.error)throw rt.error; if(rm.error)throw rm.error;
   const cTopics=(rt.data||[]).map(fromTopic).filter(t=>t.id!==WORK_ID), cMsgs=(rm.data||[]).map(fromMsg).filter(m=>m.topicId!==WORK_ID);
+  const localVibe=new Map(state.messages.filter(m=>m.vibe!==undefined).map(m=>[m.id,m.vibe]));
+  cMsgs.forEach(m=>{ if(localVibe.has(m.id)) m.vibe=localVibe.get(m.id); });
   const tMap=new Map(cTopics.map(t=>[t.id,t]));
   state.topics.filter(t=>t.local||t.bot).forEach(t=>tMap.set(t.id,t));
   const pushT=state.topics.filter(t=>!t.local && !t.bot && !tMap.has(t.id)); pushT.forEach(t=>tMap.set(t.id,t));
@@ -291,7 +293,9 @@ async function refreshFromCloud(){
     const l=mMap.get(c.id);
     if(!l){ mMap.set(c.id,c); return; }
     const le=l.editedAt||l.ts, ce=c.editedAt||c.ts;
-    mMap.set(c.id, ce>=le ? c : l);
+    const pick = ce>=le ? c : l;
+    if(l.vibe!==undefined && pick.vibe===undefined) pick.vibe=l.vibe;
+    mMap.set(c.id, pick);
   });
   state.topics=[...tMap.values()].sort((a,b)=>(a.sort??0)-(b.sort??0));
   state.messages=[...mMap.values()];
