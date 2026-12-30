@@ -623,6 +623,7 @@ function renderComposer(){
     <div id="reply-slot"></div>
     <div id="sticker-suggest" class="sticker-suggest" hidden></div>
     <div id="emoji-panel" class="emoji-panel" hidden></div>
+    <div id="taut-panel" class="taut-panel" role="dialog" aria-label="Проверка повторов" hidden></div>
     <div class="comp-top">
       <span class="comp-who" style="${cvars(me.color)}"><span class="ava" style="${cvars(me.color)}">${esc(me.emoji)}</span>Пишет <b style="color:var(--aci)">${esc(me.name)}</b> · <button data-action="identity">сменить</button></span>
       <span class="sp"></span>
@@ -635,6 +636,7 @@ function renderComposer(){
     <textarea id="composer-ta" data-input="composer" class="thin-scroll" placeholder="${esc(ph)}"></textarea>
     <div class="comp-foot">
       <span class="counter" id="char-count"><b>0</b> знаков · <b>0</b> слов <span class="inf" title="Ограничения на длину нет">· ∞</span></span>
+      <button class="taut-pill" id="taut-pill" data-taut-open hidden title="Проверить повторы" aria-label="Проверить повторы" aria-expanded="false"></button>
       <span class="comp-hint">Ctrl+B / I / U — оформление · Ctrl+Enter — отправить · фото можно перетащить</span>
       <button class="send-btn" id="send-btn" data-action="send" disabled title="Отправить">${icon('send',20)}</button>
     </div>`;
@@ -675,6 +677,7 @@ function composerInput(){
   $('#char-count').innerHTML = `<b>${fmt(v.length)}</b> знаков · <b>${fmt(words)}</b> слов <span class="inf" title="Ограничения на длину нет">· ∞</span>`;
   $('#send-btn').disabled = !v.trim() && !ui.attach; saveDraft();
   if(typeof renderStickerSuggest === 'function') renderStickerSuggest();
+  if(typeof updateTautIndicator === 'function') updateTautIndicator();
   sendTyping();
 }
 function renderAttach(){
@@ -745,6 +748,7 @@ function sendMessage(){
   const body = ta.value.trim();
   if(!body && !ui.attach) return;
   if(typeof toggleEmojiPanel === 'function') toggleEmojiPanel(false);
+  if(typeof closeTautPanel === 'function') closeTautPanel();
   const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image:ui.attach||'', ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
   state.messages.push(m);
   persist(); dbInsertMsgs([m]);

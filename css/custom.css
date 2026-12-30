@@ -407,3 +407,38 @@ html.tea-pin-end #msg-list{overflow-anchor:none}
   .hub-title{font-size:15px}
   .hub-row{min-height:50px;padding:10px 11px}
 }
+
+/* ---------- умный корректор тавтологий ---------- */
+.taut-pill{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;border:1px solid var(--line);background:var(--surface2);color:var(--ink2);border-radius:999px;padding:5px 9px;font:inherit;font-size:12px;font-weight:800;line-height:1;cursor:pointer;transition:background .15s,border-color .15s,color .15s,transform .15s}
+.taut-pill[hidden]{display:none}
+.taut-pill:hover{transform:translateY(-1px);border-color:var(--line2)}
+.taut-pill.has{background:var(--amber-soft);border-color:var(--amber);color:var(--amber-ink)}
+.taut-pill.clean{width:30px;height:30px;padding:0;justify-content:center;color:var(--ink3)}
+.taut-panel{position:absolute;left:0;right:0;bottom:calc(100% + 10px);z-index:45;display:flex;flex-direction:column;max-height:min(58vh,520px);background:var(--overlay);border:1px solid var(--line2);border-radius:18px;box-shadow:var(--shadow-lg);overflow:hidden}
+.taut-panel[hidden]{display:none}
+.taut-head{display:flex;align-items:center;gap:8px;padding:11px 12px 9px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.taut-title{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:var(--ink2)}
+.taut-title svg{color:var(--caramel)}
+.taut-badge{margin-left:auto;font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.taut-badge.has{background:var(--amber-soft);color:var(--amber-ink)}
+.taut-badge.clean{background:var(--violet-soft);color:var(--violet-ink)}
+.taut-hint{padding:8px 14px 0;font-size:11.5px;font-weight:700;color:var(--ink3)}
+.taut-body{padding:12px 14px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.65;color:var(--ink);overscroll-behavior:contain}
+.taut-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;border-top:1px solid var(--line);background:var(--surface2);flex:0 0 auto}
+.taut-legend{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--ink3)}
+.taut-legend-clean{color:var(--ink3)}
+.taut-dot{width:9px;height:9px;border-radius:3px;display:inline-block;margin-left:3px}
+.taut-dot.word{background:var(--amber-soft);box-shadow:inset 0 0 0 1px var(--amber)}
+.taut-dot.name{background:var(--violet-soft);box-shadow:inset 0 0 0 1px var(--violet)}
+.taut-foot .btn{margin-left:auto}
+.taut-hl{border-radius:5px;padding:1px 2px;margin:0 -1px;color:inherit;cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone;transition:filter .15s}
+.taut-hl:hover{filter:saturate(1.25) brightness(.98)}
+.taut-word{background:var(--amber-soft);box-shadow:inset 0 -1px 0 var(--amber)}
+.taut-name{background:var(--violet-soft);box-shadow:inset 0 -1px 0 var(--violet)}
+@media (max-width:760px){
+  .taut-panel{max-height:min(54vh,430px);bottom:calc(100% + 8px);border-radius:16px}
+  .taut-hint{padding:7px 12px 0}
+  .taut-body{padding:10px 12px;font-size:14px;line-height:1.6}
+  .taut-head{padding:9px 10px 8px}
+  .taut-foot{padding:8px 10px}
+}
