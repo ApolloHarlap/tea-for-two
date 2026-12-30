@@ -160,6 +160,62 @@ async function stickerRemove(id){
     try{ LS.set(STK_LS, stickerCache); }catch(_){}
   }
 }
+function stickerHasAlpha(ctx, w, h){
+  const d = ctx.getImageData(0, 0, w, h).data;
+  for(let i = 3; i < d.length; i += 4){ if(d[i] < 250) return true; }
+  return false;
+}
+/* Android photo pickers sometimes flatten a cut-out PNG onto black.
+   Remove only the black region connected to the border, so black details
+   inside the sticker stay intact. */
+function stickerRemoveBlackBackground(ctx, w, h){
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const dark = i => Math.max(d[i], d[i+1], d[i+2]) <= 64;
+  let border = 0, black = 0;
+  const scan = (x, y) => {
+    border++;
+    if(dark((y*w + x)*4)) black++;
+  };
+  for(let x = 0; x < w; x++){ scan(x, 0); if(h > 1) scan(x, h-1); }
+  for(let y = 1; y < h-1; y++){ scan(0, y); if(w > 1) scan(w-1, y); }
+  if(!border || black / border < 0.65) return false;
+
+  const seen = new Uint8Array(w*h);
+  const bg = new Uint8Array(w*h);
+  const stack = [];
+  const visit = (x, y) => {
+    const p = y*w + x;
+    if(seen[p]) return;
+    seen[p] = 1;
+    if(dark(p*4)) stack.push(p);
+  };
+  for(let x = 0; x < w; x++){ visit(x, 0); visit(x, h-1); }
+  for(let y = 0; y < h; y++){ visit(0, y); visit(w-1, y); }
+  while(stack.length){
+    const p = stack.pop();
+    bg[p] = 1;
+    d[p*4 + 3] = 0;
+    const x = p % w, y = (p - x) / w;
+    if(x > 0) visit(x-1, y);
+    if(x < w-1) visit(x+1, y);
+    if(y > 0) visit(x, y-1);
+    if(y < h-1) visit(x, y+1);
+  }
+  for(let y = 0; y < h; y++){
+    for(let x = 0; x < w; x++){
+      const p = y*w + x;
+      if(bg[p]) continue;
+      const near = (x > 0 && bg[p-1]) || (x < w-1 && bg[p+1]) || (y > 0 && bg[p-w]) || (y < h-1 && bg[p+w]);
+      if(!near) continue;
+      const i = p*4;
+      const lum = Math.max(d[i], d[i+1], d[i+2]);
+      if(lum <= 140) d[i+3] = Math.min(d[i+3], Math.round(lum/140*255));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return true;
+}
 function compressStickerSrc(src){
   return new Promise((res, rej)=>{
     const img = new Image();
@@ -169,9 +225,19 @@ function compressStickerSrc(src){
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(img.width * sc));
       cv.height = Math.max(1, Math.round(img.height * sc));
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      let out = cv.toDataURL('image/webp', 0.92);
-      if(!out.startsWith('data:image/webp')) out = cv.toDataURL('image/png');
+      const ctx = cv.getContext('2d', { alpha:true });
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      let alpha = stickerHasAlpha(ctx, cv.width, cv.height);
+      if(!alpha) alpha = stickerRemoveBlackBackground(ctx, cv.width, cv.height);
+      let out;
+      if(alpha){
+        /* PNG keeps the alpha channel intact on every picker/browser path. */
+        out = cv.toDataURL('image/png');
+      } else {
+        out = cv.toDataURL('image/webp', 0.92);
+        if(!out.startsWith('data:image/webp')) out = cv.toDataURL('image/png');
+      }
       res(out);
     };
     img.onerror = () => rej(new Error('bad-image'));
