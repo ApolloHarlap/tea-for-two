@@ -1,4 +1,4 @@
-const CACHE = 'tea4two-v36';
+const CACHE = 'tea4two-v37';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css', './css/vibe.css', './css/tour.css',
   './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/12-proxy.js', './js/04-cloud.js', './js/05-ai.js',
