@@ -44,12 +44,14 @@ function emojiPanelHTML(){
     stickers;
 }
 
+let emojiComposerWasFocused = false;
 function toggleEmojiPanel(force){
   const panel = document.getElementById('emoji-panel');
   if(!panel) return;
   const btn = document.querySelector('[data-emoji-toggle]');
   const open = force === undefined ? panel.hasAttribute('hidden') : force;
   if(open){
+    if(document.activeElement === document.getElementById('composer-ta')) emojiComposerWasFocused = true;
     panel.innerHTML = emojiPanelHTML();
     renderStickerGrid();
     panel.removeAttribute('hidden');
@@ -57,19 +59,33 @@ function toggleEmojiPanel(force){
   } else {
     panel.setAttribute('hidden','');
     if(btn) btn.classList.remove('on');
+    emojiComposerWasFocused = false;
   }
 }
+
+function rememberEmojiComposerFocus(e){
+  if(!e.target || !e.target.closest || !e.target.closest('[data-emoji-toggle]')) return;
+  const ta = document.getElementById('composer-ta');
+  emojiComposerWasFocused = !!ta && document.activeElement === ta;
+}
+document.addEventListener('pointerdown', rememberEmojiComposerFocus, true);
+if(!window.PointerEvent) document.addEventListener('touchstart', rememberEmojiComposerFocus, true);
+document.addEventListener('focusin', e => {
+  if(e.target && e.target.id === 'composer-ta') emojiComposerWasFocused = true;
+});
 
 function insertEmoji(token){
   const ta = document.getElementById('composer-ta');
   if(!ta || !token) return;
-  ta.focus();
-  const s = ta.selectionStart ?? ta.value.length;
-  const e = ta.selectionEnd ?? ta.value.length;
+  const mobile = window.matchMedia('(max-width:760px)').matches;
+  const hadFocus = emojiComposerWasFocused;
+  const s = hadFocus ? (ta.selectionStart ?? ta.value.length) : ta.value.length;
+  const e = hadFocus ? (ta.selectionEnd ?? ta.value.length) : s;
   ta.value = ta.value.slice(0, s) + token + ta.value.slice(e);
   const pos = s + token.length;
   ta.selectionStart = ta.selectionEnd = pos;
   ta.dispatchEvent(new Event('input', { bubbles:true }));
+  if(hadFocus || !mobile) ta.focus();
   play('ui');
 }
 

@@ -460,6 +460,64 @@ function scrollToEnd(smooth){
   if(last) last.scrollIntoView({block:'end', behavior:smooth?'smooth':'auto'});
   else window.scrollTo(0, document.body.scrollHeight);
 }
+
+/* Держим тред у последнего сообщения, пока после отправки закрываются
+   клавиатура и панель смайлов: браузер может вернуть старый scrollY. */
+let threadEndPinUntil = 0, threadEndPinTimers = [], threadEndPinRAF = 0;
+let viewportMaxH = 0, viewportWidth = window.innerWidth;
+
+function clearThreadEndPinTimers(){
+  threadEndPinTimers.forEach(clearTimeout);
+  threadEndPinTimers = [];
+  if(threadEndPinRAF){ cancelAnimationFrame(threadEndPinRAF); threadEndPinRAF = 0; }
+}
+function cancelThreadEndPin(){
+  threadEndPinUntil = 0;
+  clearThreadEndPinTimers();
+  document.documentElement.classList.remove('tea-pin-end');
+}
+function runThreadEndPin(){
+  if(!threadEndPinUntil || Date.now() > threadEndPinUntil || ui.view !== 'thread') return;
+  scrollToEnd(false);
+}
+function pinThreadEnd(duration=4000){
+  if(ui.view !== 'thread') return;
+  threadEndPinUntil = Date.now() + duration;
+  document.documentElement.classList.add('tea-pin-end');
+  clearThreadEndPinTimers();
+  requestAnimationFrame(()=>{ runThreadEndPin(); requestAnimationFrame(runThreadEndPin); });
+  [80,180,320,520,800,1200,1800,2500,3200].forEach(ms=>threadEndPinTimers.push(setTimeout(runThreadEndPin, ms)));
+  threadEndPinTimers.push(setTimeout(()=>{ if(Date.now() >= threadEndPinUntil) cancelThreadEndPin(); }, duration + 60));
+}
+function scheduleViewportEndPin(){
+  if(!threadEndPinUntil || Date.now() > threadEndPinUntil || ui.view !== 'thread') return;
+  if(threadEndPinRAF) cancelAnimationFrame(threadEndPinRAF);
+  threadEndPinRAF = requestAnimationFrame(()=>{
+    threadEndPinRAF = requestAnimationFrame(()=>{ threadEndPinRAF = 0; runThreadEndPin(); });
+  });
+}
+function handleViewportResize(){
+  if(window.innerWidth !== viewportWidth){ viewportWidth = window.innerWidth; viewportMaxH = 0; }
+  watchComposer();
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  viewportMaxH = Math.max(viewportMaxH, window.innerHeight, h);
+  if(h >= viewportMaxH - 2) scheduleViewportEndPin();
+}
+function threadEndIsVisible(){
+  const list = document.getElementById('msg-list'), comp = document.getElementById('composer');
+  const last = list && list.lastElementChild;
+  if(!last || !comp) return true;
+  return last.getBoundingClientRect().bottom <= comp.getBoundingClientRect().top + 2;
+}
+function handleThreadScroll(){
+  if(!threadEndPinUntil || Date.now() > threadEndPinUntil || ui.view !== 'thread') return;
+  if(!threadEndIsVisible()) scheduleViewportEndPin();
+}
+window.addEventListener('scroll', handleThreadScroll, {passive:true});
+if(window.visualViewport) window.visualViewport.addEventListener('scroll', handleThreadScroll, {passive:true});
+['touchstart','pointerdown','wheel'].forEach(ev=>window.addEventListener(ev, ()=>{ if(threadEndPinUntil) cancelThreadEndPin(); }, {passive:true}));
+window.addEventListener('keydown', e=>{ if(threadEndPinUntil && ['PageUp','PageDown','ArrowUp','ArrowDown','Home','End',' '].includes(e.key)) cancelThreadEndPin(); }, {passive:true});
 const nearBottom = () => window.innerHeight + window.scrollY > document.body.scrollHeight - 320;
 
 /* ---------- запас под закреплённый композер (мобильная вёрстка) ---------- */
@@ -493,9 +551,9 @@ function watchComposer(){
   }
   syncComposerGap();
 }
-window.addEventListener('resize', watchComposer, {passive:true});
-window.addEventListener('orientationchange', watchComposer, {passive:true});
-if(window.visualViewport) window.visualViewport.addEventListener('resize', watchComposer, {passive:true});
+window.addEventListener('resize', handleViewportResize, {passive:true});
+window.addEventListener('orientationchange', ()=>{ viewportMaxH = 0; watchComposer(); }, {passive:true});
+if(window.visualViewport) window.visualViewport.addEventListener('resize', handleViewportResize, {passive:true});
 
 /* ---------- ответы (как в ВК) ---------- */
 const oneLine=(s,n=90)=>{const t=String(s||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1).trimEnd()+'…':t;};
@@ -686,15 +744,17 @@ function sendMessage(){
   const ta = $('#composer-ta'); if(!ta) return;
   const body = ta.value.trim();
   if(!body && !ui.attach) return;
+  if(typeof toggleEmojiPanel === 'function') toggleEmojiPanel(false);
   const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image:ui.attach||'', ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
   state.messages.push(m);
   persist(); dbInsertMsgs([m]);
     checkCanon(m);
   ta.value = ''; prefs.drafts[ui.topicId]=''; LS.set(K.prefs,prefs); ui.attach = null; ui.pasteText = null; ui.replyTo = null; renderReplyBar();
   renderPasteHint(); renderAttach(); composerInput();
-  renderList(true); play('send');
+  renderList(true); pinThreadEnd();
+  play('send');
   if(typeof workBotOnMessage === 'function') workBotOnMessage(m);
-  ta.focus();
+  if(!isMobileLayout()) ta.focus();
 }
 
 /* ---------- действия с сообщениями ---------- */

@@ -286,6 +286,7 @@ html,body{overflow-x:hidden !important;max-width:100%}
   #msg-list{padding-bottom:calc(var(--composer-h, 170px) + 28px)}
   #msg-list .msg{scroll-margin-bottom:calc(var(--composer-h, 170px) + 28px)}
 }
+html.tea-pin-end #msg-list{overflow-anchor:none}
 #app-header .unread-total{pointer-events:auto;cursor:pointer}
 .ib-card.ib-hasbg{background-size:cover;background-position:center;border:none;position:relative;overflow:hidden;min-height:210px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;padding:0}
 .ib-card.ib-hasbg>.ib-frost{position:absolute;inset:-10px;z-index:0;background-image:inherit;background-size:cover;background-position:center;filter:blur(6px) saturate(1.15) brightness(.95);pointer-events:none}
