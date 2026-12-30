@@ -4,15 +4,19 @@ document.addEventListener('click', e=>{
   const el = e.target.closest('[data-action]');
   if(!el) return;
   const a = el.dataset.action, id = el.dataset.id;
-  if(a!=='topic-sheet') closeTopicSheet();
+  if(a!=='topic-hub') closeTopicSheet();
   switch(a){
-    case 'topic-sheet': openTopicSheet(); break;
+    case 'topic-hub': openTopicHub(); break;
+    case 'hub-close': closeTopicSheet(); break;
+    case 'thread-search': { closeTopicSheet(); const top=document.querySelector('.thread-top'); if(top) top.classList.add('searching'); setTimeout(()=>{ const inp=$('#msg-search'); if(inp){ inp.focus(); inp.select(); } },60); } break;
+    case 'thread-search-close': { const top=document.querySelector('.thread-top'); if(top) top.classList.remove('searching'); ui.mq=''; const inp=$('#msg-search'); if(inp) inp.value=''; renderList(); } break;
+    case 'stage-set': { const t=topicById(ui.topicId); if(!t) break; const st=el.dataset.stage; if(st!=='idea'&&st!=='fic') break; if(t.stage===st){ closeTopicSheet(); break; } t.stage=st; persist(); dbUpdateTopic(t); closeTopicSheet(); renderThread(); toast(st==='fic'?'Этап: пишем текст':'Этап: обсуждаем идею',{icon:'book'}); play('ui'); } break;
+    case 'hub-export': { const t=topicById(ui.topicId); if(t) openExportSheet(t); } break;
     case 'expand-composer': openComposeFull(); break;
     case 'home': if(ui.view!=='gallery') goGallery(); break;
     case 'open-topic': openTopic(id); break;
     case 'new-topic': topicModal(null); play('ui'); break;
     case 'card-menu': e.stopPropagation(); { const t = topicById(id); if(t) topicMenuItems(t, el); } break;
-    case 'thread-menu': { const t = topicById(ui.topicId); if(t) topicMenuItems(t, el); } break;
     case 'edit-topic': topicModal(topicById(id || ui.topicId)); break;
     case 'delete-topic': deleteTopic(id || ui.topicId); break;
     case 'export-txt': exportTopicTxt(ui.topicId); break;
@@ -141,6 +145,12 @@ document.addEventListener('change', e=>{
 });
 
 document.addEventListener('keydown', e=>{
+  const hub=document.getElementById('topic-sheet');
+  if(hub && hub.classList.contains('show') && e.key==='Tab'){
+    const f=[...hub.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled && x.offsetParent!==null);
+    if(f.length){ const first=f[0], last=f[f.length-1]; if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); } }
+    return;
+  }
   if(document.getElementById('lb')){
     if(e.key==='Escape'){ e.preventDefault(); $('#lightbox-root').innerHTML=''; return; }
     if(e.key==='ArrowLeft'){ e.preventDefault(); lbNav(-1); return; }
@@ -148,6 +158,8 @@ document.addEventListener('keydown', e=>{
   }
   if(e.key==='Escape'){
     if(document.getElementById('editfull')){ efClose(true); return; }
+    if($('#topic-sheet') && $('#topic-sheet').classList.contains('show')){ closeTopicSheet(); return; }
+    if(document.querySelector('.thread-top.searching')){ const c=document.querySelector('[data-action="thread-search-close"]'); if(c){ c.click(); return; } }
     if($('#menu-root').children.length){ closeMenu(); return; }
     if($('#lightbox-root').children.length){ $('#lightbox-root').innerHTML=''; return; }
     if($('#modal-root').children.length){ const sc = $('#modal-root [data-close]'); if(sc) sc.click(); else closeModal(); return; }

@@ -291,14 +291,17 @@ function renderThread(scrollBottom=false){
   const mm = topicMsgs(t.id);
   const chars = mm.reduce((s,m)=>s+(m.body||'').length,0);
   const created = t.createdAt ? new Date(t.createdAt).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}) : '—';
+  const stageLabel = t.stage==='idea' ? 'идея' : t.stage==='fic' ? 'текст' : '';
+  const cards = (t.notes||[]).length;
   $('#main').innerHTML = `
     <div class="thread-top">
-      <button class="icon-btn" data-action="back" title="К альбомам">${icon('back',20)}</button>
-      <button class="thread-title" data-action="topic-sheet" title="Вкладки темы">${esc(t.title)}</button>
-      <div class="search-wrap" style="max-width:280px">${icon('search',16)}<input class="input" id="msg-search" data-input="msg-search" placeholder="Поиск в переписке…" value="${esc(ui.mq)}"></div>
-      <button class="icon-btn" data-action="open-canon" title="Канон: правила мира и состав">${icon('shield',18)}</button>
-      <button class="icon-btn ${ui.selectMode?'on':''}" data-action="toggle-select" title="Выбрать несколько сообщений">${icon('check',18)}</button>
-      <button class="icon-btn" data-action="thread-menu" title="Действия с темой">${icon('dots',19)}</button>
+      <button class="icon-btn" data-action="back" title="К альбомам" aria-label="К альбомам">${icon('back',20)}</button>
+      <div class="thread-heading">
+        <div class="thread-title">${esc(t.title)}</div>
+        <div class="thread-meta">${stageLabel?`<span class="thread-stage ${t.stage==='fic'?'fic':''}">${stageLabel}</span> · `:''}${fmt(mm.length)} сообщений${cards?` · ${fmt(cards)} карточек`:''}</div>
+      </div>
+      <div class="search-wrap">${icon('search',16)}<input class="input" id="msg-search" data-input="msg-search" placeholder="Поиск в переписке…" value="${esc(ui.mq)}"><button class="icon-btn" data-action="thread-search-close" title="Закрыть поиск" aria-label="Закрыть поиск">${icon('x',16)}</button></div>
+      <button class="icon-btn" data-action="topic-hub" title="Меню темы" aria-label="Меню темы">${icon('dots',19)}</button>
     </div>
     <div class="thread-cols">
       <aside class="topic-info">
@@ -314,14 +317,6 @@ function renderThread(scrollBottom=false){
           ${t.bot ? '' : `<div class="ti-people">
             ${['a','b'].map(k=>{const p=P(k);return `<div class="ti-person"><span class="ava" style="${cvars(p.color)}">${esc(p.emoji)}</span><span class="who" style="${cvars(p.color)}">${esc(p.name)}</span>${k!==identity?`<span class="friend-dot" data-friend="${k}"><i></i><span>не в сети</span></span>`:''}</div>`;}).join('')}
           </div>`}
-          <div class="ti-actions">
-            ${t.bot ? `<button class="btn btn-soft btn-sm" data-action="work-help">${icon('chat',15)} Как это работает</button>
-            <button class="btn btn-soft btn-sm" data-action="work-list">${icon('image',15)} Список стикеров</button>` : `<button class="btn btn-soft btn-sm" data-action="open-import">${icon('upload',15)} Импорт переписки ВК</button>
-            <button class="btn btn-soft btn-sm" data-action="export-txt">${icon('download',15)} Экспорт .txt</button>
-            <button class="btn btn-soft btn-sm" data-action="export-json-topic">${icon('download',15)} Экспорт .json</button>
-            <button class="btn btn-soft btn-sm" data-action="edit-topic" data-id="${t.id}">${icon('edit',15)} Изменить тему</button>
-            <button class="btn btn-danger btn-sm" data-action="delete-topic" data-id="${t.id}">${icon('trash',15)} Удалить тему</button>`}
-          </div>
         </div>
       </aside>
       <section class="feed">
@@ -334,7 +329,7 @@ function renderThread(scrollBottom=false){
     const feed=$('#main').querySelector('.feed');
     if(feed && !feed.querySelector('.idea-banner')){
       feed.insertAdjacentHTML('afterbegin',`
-        <div class="idea-banner">${icon('edit',16)} Этап идеи — прежде чем писать, набросайте план на доске. <button data-action="notes-open">Открыть доску</button> · когда сюжет готов — «Этап» в шторке названия.</div>`);
+        <div class="idea-banner">${icon('edit',16)} Этап идеи — прежде чем писать, набросайте план на доске. <button data-action="notes-open">Открыть доску</button> · когда сюжет готов — «Этап» в меню темы.</div>`);
     }
   }
   renderChips(); renderList(scrollBottom); renderComposer(); renderFriendPresence();
@@ -883,19 +878,16 @@ function openMenu(anchor, items){
 function topicMenuItems(t, anchor){
   const items = [
     {icon:'chat', label:'Открыть переписку', fn:()=>openTopic(t.id,{thread:true})},
-    {icon:'edit', label:'Изменить тему', fn:()=>topicModal(t)},
-    {icon:'download', label:'Экспорт .txt', fn:()=>exportTopicTxt(t.id)},
-    {icon:'download', label:'Экспорт .json', fn:()=>exportTopicJson(t.id)}
+    {icon:'edit', label:'О теме', fn:()=>topicModal(t)},
+    {icon:'download', label:'Экспорт', fn:()=>openExportSheet(t)}
   ];
   if(ui.view==='gallery' && ui.sort==='manual' && !ui.q){
     items.push('-', {icon:'up', label:'Выше в альбоме', fn:()=>moveTopic(t.id,-1)},
                   {icon:'down', label:'Ниже в альбоме', fn:()=>moveTopic(t.id,1)});
   }
-  if(ui.view==='thread') items.splice(0,1);
   items.push('-', t.status==='archived'
     ? {icon:'unlock',label:'Вернуть в работу',fn:()=>reopenTopic(t.id)}
     : {icon:'lock',label:'Закрыть диалог → в архив',fn:()=>closeTopic(t.id)});
-  if(ui.view==='thread') items.push({icon:'book',label:ui.reader?'В переписку':'Читать как полотно',fn:()=>toggleReader()});
   items.push('-', {icon:'trash', label:'Удалить тему', danger:true, fn:()=>deleteTopic(t.id)});
   openMenu(anchor, items);
 }
@@ -1083,6 +1075,22 @@ function exportTopicJson(id){
   const data = {app:'tea-for-two', version:1, exportedAt:Date.now(), profiles:state.profiles, topics:[t], messages:topicMsgs(id)};
   downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), safeName(t.title)+'.json');
   toast('Тема сохранена в .json',{icon:'download'}); play('success');
+}
+
+function openExportSheet(t){
+  if(!t) return;
+  const root=$('#modal-root');
+  root.innerHTML=`<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true">
+    <div class="dlg-head"><h3>${icon('download',18)} Экспорт темы</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
+    <div class="dlg-body export-list">
+      <button class="export-row" id="ex-txt"><b>TXT</b><span>Только текст переписки</span></button>
+      <button class="export-row" id="ex-json"><b>JSON</b><span>С картинками и структурой</span></button>
+    </div>
+    <div class="dlg-foot"><button class="btn btn-soft" data-close>Закрыть</button></div>
+  </div></div>`;
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
+  const txt=root.querySelector('#ex-txt'); if(txt) txt.addEventListener('click',()=>{ closeModal(); exportTopicTxt(t.id); });
+  const json=root.querySelector('#ex-json'); if(json) json.addEventListener('click',()=>{ closeModal(); exportTopicJson(t.id); });
 }
 function exportAll(){
   const data = {app:'tea-for-two', version:1, exportedAt:Date.now(), profiles:state.profiles, settings:state.settings, topics:state.topics, messages:state.messages};

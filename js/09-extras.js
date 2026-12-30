@@ -468,7 +468,7 @@ function syncBoardToggle(){
 function injectBoardToggle(){
   const top=document.querySelector('.thread-top'); if(!top) return;
   if(!top.querySelector('[data-action="board-toggle"]')){
-    const anchor=top.querySelector('[data-action="thread-menu"]')||top.lastElementChild;
+    const anchor=top.querySelector('[data-action="topic-hub"]')||top.lastElementChild;
     const b=document.createElement('button'); b.className='icon-btn'; b.dataset.action='board-toggle'; b.title='Пинборд: фото и файлы этого диалога';
     if(anchor) top.insertBefore(b,anchor); else top.appendChild(b);
   }
@@ -550,7 +550,7 @@ cloudErr=function(error,ctx){
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-action]'); if(!el) return;
   const a=el.dataset.action, id=el.dataset.id;
-  if(a==='board-toggle'){ setBoardOpen(!boardOpen()); mountBoard(); renderBoard(); syncBoardToggle(); play('ui'); }
+  if(a==='board-toggle'){ closeTopicSheet(); setBoardOpen(!boardOpen()); mountBoard(); renderBoard(); syncBoardToggle(); play('ui'); }
   else if(a==='board-close'){ setBoardOpen(false); mountBoard(); syncBoardToggle(); play('ui'); }
   else if(a==='board-filter'){ prefs.boardFilter=el.dataset.f; LS.set(K.prefs,prefs); renderBoard(); play('ui'); }
   else if(a==='board-pin'){ const t=topicById(ui.topicId); setPinState(id, pinState(t,id)==='pin'?'':'pin'); }
@@ -771,21 +771,44 @@ document.addEventListener('click',e=>{
   else if(el.dataset.action==='mem-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id,{thread:true}); setTimeout(()=>jumpToMsg(mid),300); }
 });
 /* ---------- Шторка вкладок темы ---------- */
-function openTopicSheet(){
+function openTopicHub(){
   let s=document.getElementById('topic-sheet'), sc=document.getElementById('sheet-scrim');
   if(!s){ sc=document.createElement('div'); sc.id='sheet-scrim'; sc.className='sheet-scrim'; document.body.appendChild(sc);
-    s=document.createElement('div'); s.id='topic-sheet'; s.className='sheet thin-scroll'; document.body.appendChild(s);
+    s=document.createElement('div'); s.id='topic-sheet'; s.className='sheet thin-scroll'; s.setAttribute('role','dialog'); s.setAttribute('aria-modal','true'); s.setAttribute('aria-label','Меню темы'); document.body.appendChild(s);
     sc.addEventListener('click',closeTopicSheet); }
   const t=topicById(ui.topicId); if(!t) return;
-  s.innerHTML=`<h4>${icon('board',16)} ${esc(t.title)}</h4>
-    <button class="sh-row" data-action="board-toggle">${icon('board',17)} Пинборд — фото и файлы</button>
-    <button class="sh-row" data-action="notes-open">${icon('edit',17)} Доска идей и персонажей</button>
-    <button class="sh-row" data-action="open-canon">${icon('shield',17)} Канон: правила и состав</button>
-    <button class="sh-row" data-action="stage-toggle">${icon('book',17)} Этап: ${t.stage==='fic'?'вернуть к обсуждению':'перейти к тексту'}</button>
-    <button class="sh-row" data-action="global-search">${icon('search',17)} Поиск по всему архиву</button>
-    <button class="sh-row" data-action="toggle-select">${icon('check',17)} Выбрать сообщения</button>
-    <button class="sh-row" data-action="edit-topic" data-id="${t.id}">${icon('sliders',17)} О теме: название, обложка, описание</button>`;
+  const mm=topicMsgs(t.id);
+  const cards=(t.notes||[]).length;
+  const stage=t.stage==='fic'?'текст':t.stage==='idea'?'идея':'';
+  const pin=typeof boardItems==='function'?boardItems().length:0;
+  const isOpen=typeof boardOpen==='function'&&boardOpen();
+  s.innerHTML=`<div class="hub-head">
+      <div class="hub-cover">${coverHTML(t.cover)}</div>
+      <div class="hub-head-txt">
+        <div class="hub-title">${esc(t.title)}</div>
+        <div class="hub-meta">${stage?`<span class="hub-stage ${t.stage==='fic'?'fic':''}">${stage}</span> · `:''}${fmt(mm.length)} сообщений${cards?` · ${fmt(cards)} карточек`:''}</div>
+      </div>
+      <button class="btn btn-soft btn-sm hub-edit" data-action="edit-topic" data-id="${t.id}" aria-label="Изменить тему: название, обложка, описание">${icon('edit',15)} Изменить</button>
+      <button class="icon-btn hub-close" data-action="hub-close" aria-label="Закрыть меню">${icon('x',18)}</button>
+    </div>
+    <div class="hub-section">Материалы темы</div>
+    <button class="hub-row ${isOpen?'on':''}" data-action="board-toggle">${icon('board',18)}<span class="hub-row-txt"><b>Пинборд</b><small>${pin} фото и файлов</small></span><span class="hub-badge">${pin}</span><span class="hub-chev">›</span></button>
+    <button class="hub-row" data-action="notes-open">${icon('edit',18)}<span class="hub-row-txt"><b>Доска идей</b><small>${cards} карточек</small></span><span class="hub-chev">›</span></button>
+    <button class="hub-row" data-action="open-canon">${icon('shield',18)}<span class="hub-row-txt"><b>Канон</b><small>правила и состав</small></span><span class="hub-chev">›</span></button>
+    <button class="hub-row" data-action="thread-search">${icon('search',18)}<span class="hub-row-txt"><b>Поиск по теме</b><small>по сообщениям</small></span><span class="hub-chev">›</span></button>
+    <button class="hub-row" data-action="toggle-select">${icon('check',18)}<span class="hub-row-txt"><b>Выбрать сообщения</b><small>для экспорта или удаления</small></span><span class="hub-chev">›</span></button>
+    ${t.bot?`<button class="hub-row" data-action="work-help">${icon('chat',18)}<span class="hub-row-txt"><b>Как это работает</b><small>подсказки рабочего чата</small></span><span class="hub-chev">›</span></button>
+    <button class="hub-row" data-action="work-list">${icon('image',18)}<span class="hub-row-txt"><b>Список стикеров</b><small>что можно отправить</small></span><span class="hub-chev">›</span></button>`
+    :`<button class="hub-row" data-action="open-import">${icon('upload',18)}<span class="hub-row-txt"><b>Импорт переписки ВК</b><small>загрузить старую переписку</small></span><span class="hub-chev">›</span></button>`}
+    <div class="hub-section">Переписка</div>
+    <button class="hub-row" data-action="toggle-reader">${icon('book',18)}<span class="hub-row-txt"><b>${ui.reader?'Вернуться в чат':'Читать как полотно'}</b><small>${ui.reader?'обычный чат':'режим чтения'}</small></span><span class="hub-switch ${ui.reader?'on':''}"></span></button>
+    <div class="hub-row hub-stage-row">${icon('sliders',18)}<span class="hub-row-txt"><b>Этап</b><small>идея — сначала доска, текст — читаем</small></span><div class="hub-seg"><button class="${t.stage!='fic'?'on':''}" data-action="stage-set" data-stage="idea">Идея</button><button class="${t.stage==='fic'?'on':''}" data-action="stage-set" data-stage="fic">Текст</button></div></div>
+    <button class="hub-row" data-action="hub-export">${icon('download',18)}<span class="hub-row-txt"><b>Экспорт</b><small>TXT или JSON</small></span><span class="hub-chev">›</span></button>
+    <div class="hub-section">Архив и опасное</div>
+    <button class="hub-row" data-action="${t.status==='archived'?'reopen-topic':'close-topic'}">${icon(t.status==='archived'?'unlock':'archive',18)}<span class="hub-row-txt"><b>${t.status==='archived'?'Вернуть в работу':'В архив'}</b><small>${t.status==='archived'?'тема снова в работе':'можно вернуть'}</small></span><span class="hub-chev">›</span></button>
+    <button class="hub-row danger" data-action="delete-topic" data-id="${t.id}">${icon('trash',18)}<span class="hub-row-txt"><b>Удалить тему</b><small>без возможности вернуть</small></span><span class="hub-chev">›</span></button>`;
   s.classList.add('show'); sc.classList.add('show');
+  const focus=s.querySelector('[data-action="hub-close"]'); if(focus) setTimeout(()=>focus.focus(),50);
 }
 function closeTopicSheet(){ const s=document.getElementById('topic-sheet'), sc=document.getElementById('sheet-scrim'); if(s)s.classList.remove('show'); if(sc)sc.classList.remove('show'); }
 /* ---------- Плавающий якорь прокрутки: перетаскивание + развёртывание ---------- */
@@ -1703,7 +1726,7 @@ function rcBuild(){
   bar.style.position='';
   const keep = new Set();
   // в шапке читаем: назад, название, размер шрифта + число
-  bar.querySelectorAll('[data-action="back"],[data-action="topic-sheet"],[data-action="reader-size"]').forEach(el=>keep.add(el));
+  bar.querySelectorAll('[data-action="back"],[data-action="topic-hub"],[data-action="reader-size"]').forEach(el=>keep.add(el));
   const rs = bar.querySelector('#rs-label'); if(rs) keep.add(rs);
   const more = document.createElement('button');
   more.type='button'; more.className='icon-btn rc-more'; more.title='Ещё'; more.textContent='⋯';
@@ -1825,32 +1848,6 @@ const _renderReaderJump=renderReaderPage;
 renderReaderPage=function(t){ _renderReaderJump(t); if(ui.view==='thread') mountJumpNav(); };
 const _renderGridJump=renderGrid;
 renderGrid=function(){ _renderGridJump(); mountJumpNav(); };
-/* ---------- доска идей в один тап из переписки ---------- */
-function injectIdeaToggle(){
-  const top=document.querySelector('.thread-top'); if(!top) return;
-  const t=topicById(ui.topicId); if(!t) return;
-  const old=top.querySelector('[data-action="idea-toggle"]');
-  if(t.stage!=='idea'){ if(old) old.remove(); return; }
-  if(old) return;
-  const b=document.createElement('button'); b.className='icon-btn'; b.dataset.action='idea-toggle';
-  b.title='Доска идей и персонажей'; b.innerHTML=icon('edit',18);
-  const anchor=top.querySelector('[data-action="thread-menu"]')||top.lastElementChild;
-  if(anchor) top.insertBefore(b,anchor); else top.appendChild(b);
-}
-const _renderThreadIdea=renderThread;
-renderThread=function(sb){ _renderThreadIdea(sb); injectIdeaToggle(); };
-const _openMenuIdea=openMenu;
-openMenu=function(anchor,items){
-  if(anchor && anchor.dataset && anchor.dataset.action==='thread-menu'){
-    items=items.concat([{icon:'edit',label:'Доска идей и персонажей',fn:()=>openIdeaBoard()}]);
-  }
-  _openMenuIdea(anchor,items);
-};
-document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-action]'); if(!el) return;
-  if(el.dataset.action==='idea-toggle') openIdeaBoard();
-  else if(el.dataset.action==='stage-toggle') setTimeout(injectIdeaToggle,60);
-});
 /* ---------- доска: предзаполнение + Pinterest + цветные стикеры разных форм ---------- */
 const IB_COLORS=[['plain','Без цвета'],['rose','Розовый'],['amber','Янтарный'],['teal','Мятный'],['violet','Сиреневый'],['caramel','Карамель']];
 const IB_SHAPES=[['plain','Лист'],['fold','Загнутый уголок'],['tape','Со скотчем'],['tilt','Наклонённый']];

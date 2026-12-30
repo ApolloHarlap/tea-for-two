@@ -71,7 +71,7 @@ function renderReaderPage(t){
   $('#main').innerHTML=`
     <div class="thread-top">
       <button class="icon-btn" data-action="back">${icon('back',20)}</button>
-      <button class="thread-title" data-action="topic-sheet" title="Вкладки темы">${esc(t.title)} ${arch?'· архив':''}</button>
+      <button class="thread-title" data-action="topic-hub" title="Меню темы">${esc(t.title)} ${arch?'· архив':''}</button>
       <button class="icon-btn" data-action="reader-size" data-d="-1" title="Меньше шрифт">A−</button>
       <span id="rs-label" style="font-size:12px;font-weight:800;color:var(--ink3)">${prefs.readerSize||18}</span>
       <button class="icon-btn" data-action="reader-size" data-d="1" title="Больше шрифт">A+</button>
