@@ -138,13 +138,12 @@ document.addEventListener('change', e=>{
 });
 
 document.addEventListener('keydown', e=>{
+  if(document.getElementById('lb')){
+    if(e.key==='Escape'){ e.preventDefault(); $('#lightbox-root').innerHTML=''; return; }
+    if(e.key==='ArrowLeft'){ e.preventDefault(); lbNav(-1); return; }
+    if(e.key==='ArrowRight'){ e.preventDefault(); lbNav(1); return; }
+  }
   if(e.key==='Escape'){
-      if(document.getElementById('lb')){
-      if(e.key==='ArrowLeft') lbNav(-1);
-      else if(e.key==='ArrowRight') lbNav(1);
-      else $('#lightbox-root').innerHTML='';
-      return;
-    }
     if(document.getElementById('editfull')){ efClose(true); return; }
     if($('#menu-root').children.length){ closeMenu(); return; }
     if($('#lightbox-root').children.length){ $('#lightbox-root').innerHTML=''; return; }
