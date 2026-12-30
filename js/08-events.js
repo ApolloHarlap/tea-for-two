@@ -229,7 +229,7 @@ document.addEventListener('dragend', ()=>{
   dragId = null;
   document.querySelectorAll('.dragging,.drop-before,.drop-after').forEach(c=>c.classList.remove('dragging','drop-before','drop-after'));
 });
-$('#drawer-scrim').addEventListener('click', closeDrawer);
+$('#drawer-scrim').addEventListener('click', ()=>closeDrawer());
 /* две вкладки одного браузера тоже синхронны */
 window.addEventListener('storage', e=>{
   if(e.key!==K.data || cloud.client || !e.newValue) return;
@@ -240,12 +240,18 @@ window.addEventListener('storage', e=>{
   }catch(err){}
 });
 document.addEventListener('pointerdown', audioUnlock, {once:false});
-/* ---------- системная «Назад» телефона → галерея, не закрытие ---------- */
+/* ---------- системная «Назад» телефона → закрывает шторку, затем галерея ---------- */
 window.addEventListener('popstate',e=>{
-  const s=e.state;
-  if(s&&s.tea==='topic'&&topicById(s.id)){
-    if(ui.view!=='thread'||ui.topicId!==s.id) openTopic(s.id);
-  } else if(ui.view!=='gallery') goGallery();
+  if(window.teaOverlayOnPop && window.teaOverlayOnPop()) return;
+  if(window.teaPopNav) window.teaPopNav(true);
+  try{
+    const s=e.state;
+    if(s&&s.tea==='topic'&&topicById(s.id)){
+      if(ui.view!=='thread'||ui.topicId!==s.id) openTopic(s.id);
+    } else if(ui.view!=='gallery') goGallery();
+  } finally {
+    if(window.teaPopNav) window.teaPopNav(false);
+  }
 });
 /* ---------- защита от случайного закрытия при правке или вложении ---------- */
 window.addEventListener('beforeunload', e => {

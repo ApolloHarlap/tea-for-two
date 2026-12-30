@@ -174,6 +174,7 @@ function gallerySorted(){
   return arr;
 }
 function renderGallery(){
+  if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   ui.view = 'gallery'; ui.topicId = null;
   const realTopics = state.topics.filter(t=>!t.bot);
   const realMsgs = state.messages.filter(m=>!isLocalTopic(m.topicId));
@@ -265,7 +266,8 @@ function openTopic(id, opts={}){
   const t = topicById(id); if(!t) return;
   ui.galleryScroll = window.scrollY;
   ui.view = 'thread'; ui.topicId = id;
-  if(!(history.state&&history.state.tea==='topic'&&history.state.id===id)) history.pushState({tea:'topic',id},'','#t='+id);
+  if(window.teaSyncRoute) window.teaSyncRoute({tea:'topic',id}, '#t='+id);
+  else if(!(history.state&&history.state.tea==='topic'&&history.state.id===id)) history.pushState({tea:'topic',id},'','#t='+id);
   ui.mq = ''; ui.selectMode = false; ui.selected.clear(); ui.editingId = null; ui.attach = null; ui.pasteText = null; ui.replyTo = null;
   ui.reader = t.status==='archived';
   ui.author = t.bot ? 'all' : (prefs.authorByTopic[id] || 'all');
@@ -279,13 +281,15 @@ function openTopic(id, opts={}){
 function goGallery(){
   readerCleanup();
   ui.view = 'gallery';
-  if(!(history.state&&history.state.tea==='gallery')) history.pushState({tea:'gallery'},'',location.pathname+location.search);
+  if(window.teaSyncRoute) window.teaSyncRoute({tea:'gallery'}, location.pathname+location.search);
+  else if(!(history.state&&history.state.tea==='gallery')) history.pushState({tea:'gallery'},'',location.pathname+location.search);
   renderGallery(); renderFooter();
   requestAnimationFrame(()=>window.scrollTo(0, ui.galleryScroll||0));
 }
 function renderThread(scrollBottom=false){
   const t = topicById(ui.topicId);
   if(!t){ goGallery(); return; }
+  if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   readerCleanup();
   if(ui.reader){ renderReaderPage(t); return; }
   const mm = topicMsgs(t.id);

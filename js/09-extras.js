@@ -1922,10 +1922,11 @@ function renderIdeaCreate(editId){
     persist(); dbUpdateTopic(t); renderIdeaCards(); renderIdeaCreate(); play('success');
     toast(isEdit?'Карточка обновлена':'Карточка добавлена',{icon:'check'});
   });
-  setTimeout(()=>$('#nc-text').focus(),60);
+  if(isEdit) setTimeout(()=>{ const ta=$('#nc-text'); if(ta) ta.focus(); },60);
 }
 function openIdeaBoard(){
   const t=topicById(ui.topicId); if(!t) return;
+  if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   t.notes=t.notes||[];
   ui.view='board';
   $('#main').innerHTML=`
@@ -1953,6 +1954,8 @@ function openIdeaBoard(){
     </div>`;
   renderIdeaCards();
   renderIdeaCreate();
+  window.scrollTo(0,0);
+  requestAnimationFrame(()=>window.scrollTo(0,0));
 }
 /* ---------- найти и заменить в правке + имена из Канона ---------- */
 function efRx(s){ return new RegExp(String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); }
@@ -2266,6 +2269,11 @@ window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
       const nx=(home.next&&home.next.parentElement===home.parent)?home.next:null;
       home.parent.insertBefore(b,nx); home=null;
     }
+  };
+  window.__teaResetThreadBar=()=>{
+    const b=document.querySelector('body > .thread-top');
+    if(b){ PROPS.forEach(p=>b.style.removeProperty(p)); b.remove(); }
+    home=null; last=null;
   };
   document.addEventListener('scroll',e=>{
     if(ui.view!=='thread') return;
