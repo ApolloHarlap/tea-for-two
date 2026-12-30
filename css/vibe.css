@@ -1,0 +1,164 @@
+/* ============ АТМОСФЕРА СЦЕН: тонировка, погода, панель ============ */
+.vibe-tint,
+.vibe-warm{
+  position:fixed;inset:0;pointer-events:none;
+}
+.vibe-tint{z-index:-3;background-color:rgba(0,0,0,0);transition:background-color 1.2s cubic-bezier(.4,0,.2,1)}
+.vibe-warm{
+  z-index:-2;opacity:0;
+  background:
+    radial-gradient(58% 42% at 14% 10%, rgba(255,190,96,.24), transparent 70%),
+    radial-gradient(48% 38% at 86% 18%, rgba(255,146,62,.18), transparent 72%),
+    radial-gradient(85% 55% at 50% 102%, rgba(255,116,38,.14), transparent 70%);
+  transition:opacity 1.4s ease;
+}
+html.vibe-warm-on .vibe-warm{opacity:1}
+html.vibe-deep .vibe-deep-wash{opacity:1}
+/* Глубокий ночной уют: тёплая тёмная палитра для обоих экранов */
+html.vibe-deep[data-theme="latte"]{
+  color-scheme:dark;
+  --bg:#141018; --bg2:#1B151E; --surface:#231A22; --surface2:#2B2029; --overlay:#271C25;
+  --scrim:rgba(8,4,7,.7); --headerbg:rgba(33,24,31,.84);
+  --ink:#F4E8DF; --ink2:#CBB2A7; --ink3:#957B72;
+  --line:#3B2A32; --line2:#563C47;
+  --caramel:#D08A54; --caramel2:#EDB581; --caramel-soft:#35251A;
+  --rose:#F9619C; --rose-soft:#371C29; --rose-ink:#FF9CC0;
+  --teal:#2AC6B6; --teal-soft:#112F2C; --teal-ink:#7FE8DC;
+  --amber:#F5A742; --amber-soft:#352714; --amber-ink:#FFCB85;
+  --violet:#A78BFA; --violet-soft:#291F3D; --violet-ink:#C4B0FF;
+  --blue:#5EA8FF; --blue-soft:#15263C; --blue-ink:#93C5FF;
+  --green:#5BC46E; --green-soft:#16301B; --green-ink:#8FE09E;
+  --red:#FF6B74; --red-soft:#38191D; --red-ink:#FF9AA1;
+  --shadow:0 12px 32px rgba(0,0,0,.46); --shadow-lg:0 24px 60px rgba(0,0,0,.6);
+  --grad-hero:linear-gradient(115deg,#2A1D28 0%,#361C2B 48%,#112F2C 100%);
+  --aurora1:rgba(255,120,80,.12); --aurora2:rgba(47,212,195,.09); --aurora3:rgba(255,180,84,.1);
+  --grain-op:.07; --mark:#3A2B14;
+}
+html.vibe-deep[data-theme="night"]{
+  color-scheme:dark;
+  --bg:#0E0B10; --bg2:#141017; --surface:#1A141C; --surface2:#221A24; --overlay:#201823;
+  --scrim:rgba(4,2,5,.74); --headerbg:rgba(26,20,28,.86);
+  --ink:#F2E6DC; --ink2:#BFA79C; --ink3:#8B7268;
+  --line:#322630; --line2:#4A3541;
+  --shadow:0 12px 34px rgba(0,0,0,.52); --shadow-lg:0 26px 64px rgba(0,0,0,.66);
+  --grain-op:.08;
+}
+.vibe-deep-wash{
+  position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:0;
+  background:
+    radial-gradient(70% 50% at 18% 6%, rgba(255,160,80,.13), transparent 66%),
+    radial-gradient(95% 65% at 50% 106%, rgba(132,48,20,.22), transparent 72%);
+  transition:opacity 1.2s ease;
+}
+#vibe-canvas{position:fixed;inset:0;z-index:-1;pointer-events:none;display:block}
+
+/* ---------- строка-якорь сцены ---------- */
+.vibe-anchor{
+  display:flex;align-items:center;gap:10px;width:100%;
+  padding:12px 2px 7px;margin:2px 0;
+  color:var(--ink3);font-size:11.5px;font-weight:800;
+  letter-spacing:.03em;line-height:1.35;
+  background:none;border:0;transition:color .25s ease;
+}
+.vibe-anchor .va-line{flex:1;height:1px;min-width:12px;background:linear-gradient(90deg,transparent,var(--line2),transparent);opacity:.85}
+.vibe-anchor .va-label{
+  display:inline-flex;align-items:center;gap:6px;max-width:86%;
+  padding:3px 11px;border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--line2) 70%,transparent);
+  background:color-mix(in srgb,var(--surface) 62%,transparent);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:border-color .25s ease,color .25s ease,background .25s ease;
+}
+.vibe-anchor .va-emoji{font-size:13px;letter-spacing:0;text-transform:none}
+.vibe-anchor:hover,.vibe-anchor:focus-visible{color:var(--caramel2)}
+.vibe-anchor:hover .va-label,.vibe-anchor:focus-visible .va-label{
+  border-color:var(--caramel);color:var(--caramel2);
+  background:color-mix(in srgb,var(--surface) 92%,transparent);
+}
+.vibe-anchor.is-active .va-label{border-color:var(--caramel);color:var(--caramel2)}
+#reader .vibe-anchor{padding:16px 0 8px;margin:6px 0 2px}
+#reader .vibe-anchor .va-label{font-family:'Nunito',sans-serif;font-weight:800}
+.rp .rp-vibe{top:36px}
+.mini-btn.vibe-on{color:var(--caramel2)}
+
+/* ---------- панель атмосферы ---------- */
+.vibe-dialog{width:min(560px,100%)}
+.vibe-dialog .dlg-body{padding-bottom:4px}
+.vibe-context{
+  display:flex;gap:9px;align-items:flex-start;
+  background:var(--surface2);border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;margin-bottom:14px;
+  font-size:12.5px;font-weight:700;color:var(--ink2);line-height:1.45;
+}
+.vibe-context b{color:var(--ink)}
+.vibe-context svg{color:var(--caramel);flex:none;margin-top:2px}
+.vibe-title{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:14px 0 8px}
+.vibe-title:first-of-type{margin-top:0}
+.vibe-tone{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vibe-tone button{
+  display:flex;align-items:center;gap:8px;justify-content:center;
+  padding:10px 12px;border-radius:13px;border:1.5px solid var(--line);
+  background:var(--surface);font-weight:800;font-size:13px;color:var(--ink2);
+  transition:.18s ease;
+}
+.vibe-tone button:hover{border-color:var(--caramel);color:var(--caramel2);transform:translateY(-1px)}
+.vibe-tone button.on{background:var(--caramel-soft);border-color:var(--caramel);color:var(--caramel2)}
+.vibe-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vibe-presets button{
+  display:flex;align-items:center;gap:9px;text-align:left;
+  padding:10px 12px;border-radius:13px;border:1.5px solid var(--line);
+  background:var(--surface);font-weight:800;font-size:13px;color:var(--ink2);
+  transition:.18s ease;
+}
+.vibe-presets button strong{display:block;font-size:13.5px;color:var(--ink);line-height:1.25}
+.vibe-presets button small{display:block;font-size:11px;font-weight:700;color:var(--ink3);line-height:1.3;margin-top:1px}
+.vibe-presets button .vp-emoji{font-size:19px;flex:none;width:24px;text-align:center}
+.vibe-presets button:hover{border-color:var(--caramel);transform:translateY(-1px)}
+.vibe-presets button.on{background:var(--caramel-soft);border-color:var(--caramel)}
+.vibe-presets button.on strong{color:var(--caramel2)}
+.vibe-fx{display:flex;flex-wrap:wrap;gap:7px}
+.vibe-fx button{
+  padding:7px 13px;border-radius:999px;border:1.5px solid var(--line);
+  background:var(--surface);font-weight:800;font-size:12.5px;color:var(--ink2);
+  transition:.16s ease;
+}
+.vibe-fx button:hover{border-color:var(--teal);color:var(--teal-ink)}
+.vibe-fx button.on{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-ink)}
+.vibe-preview{
+  display:flex;align-items:center;gap:10px;margin-top:11px;
+  padding:9px 12px;border-radius:12px;border:1px dashed var(--line2);
+  font-size:12.5px;font-weight:800;color:var(--ink2);min-height:42px;
+}
+.vibe-preview .vprev-dot{
+  width:26px;height:26px;border-radius:50%;flex:none;
+  background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:15px;
+  box-shadow:0 0 0 1px var(--line) inset;
+}
+.vibe-preview .vprev-txt{flex:1;min-width:0}
+.vibe-preview .vprev-txt small{display:block;font-size:11px;font-weight:700;color:var(--ink3)}
+.vibe-ambient{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  margin-top:15px;padding-top:12px;border-top:1px solid var(--line);
+  font-size:12px;font-weight:800;color:var(--ink3);
+}
+.vibe-ambient .va-title{display:inline-flex;align-items:center;gap:5px;margin-right:2px}
+.vibe-ambient button{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:6px 11px;border-radius:999px;border:1.5px solid var(--line);
+  background:var(--surface);font-weight:800;font-size:12px;color:var(--ink2);
+  transition:.16s ease;
+}
+.vibe-ambient button:hover{border-color:var(--violet);color:var(--violet-ink)}
+.vibe-ambient button.on{background:var(--violet-soft);border-color:var(--violet);color:var(--violet-ink)}
+.vibe-ambient small{flex-basis:100%;font-size:10.5px;font-weight:700;color:var(--ink3);opacity:.8;line-height:1.4}
+.vibe-dialog .dlg-foot{flex-wrap:wrap}
+.vibe-dialog .dlg-foot .btn{flex:1 1 auto;justify-content:center}
+[data-theme="night"] .vibe-anchor .va-label{background:rgba(0,0,0,.18)}
+@media (max-width:380px){
+  .vibe-presets,.vibe-tone{grid-template-columns:1fr}
+  .vibe-dialog .dlg-foot .btn{flex:1 1 100%}
+}
+@media (prefers-reduced-motion: reduce){
+  .vibe-tint,.vibe-warm,.vibe-deep-wash,.vibe-anchor,.vibe-anchor .va-label{transition-duration:.01s !important}
+  #vibe-canvas{display:none}
+}

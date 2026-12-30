@@ -66,7 +66,8 @@ function renderReaderPage(t){
     let fig='';
     if(m.image) fig=`<figure>${m.image.startsWith('art:')?artHTML(m.image.slice(4)):`<img src="${esc(m.image)}" alt="" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(t.title)}">`}</figure>`;
     html+=`<div class="rp" data-id="${m.id}">${readerParas(m)}${fig}
-      <button class="rp-chap" data-action="chap-add" data-id="${m.id}" title="Начать главу здесь">${icon('pilcrow',14)}</button></div>`;
+      <button class="rp-chap" data-action="chap-add" data-id="${m.id}" title="Начать главу здесь">${icon('pilcrow',14)}</button>
+      <button class="rp-chap rp-vibe${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${m.id}" title="Атмосфера сцены">${icon('vibe',13)}</button></div>`;
   });
   if(open)html+='</section>';
   $('#main').innerHTML=`

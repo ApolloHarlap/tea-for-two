@@ -405,6 +405,7 @@ function msgHTML(m){
       ${reCount?`<button class="react-pill ${re[identity]?'mine':''}" data-action="msg-react" data-id="${m.id}" title="${re[identity]?'Убрать сердечко':'Поставить сердечко'}">❤️ ${reCount}</button>`:''}
       <button class="mini-btn" data-action="msg-react" data-id="${m.id}" title="Сердечко">${icon('heart',15,!!re[identity])}</button>
       <button class="mini-btn" data-action="msg-reply" data-id="${m.id}" title="Ответить">${icon('reply',15)}</button>
+      <button class="mini-btn${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${m.id}" title="Атмосфера сцены">${icon('vibe',15)}</button>
       <button class="mini-btn" data-action="msg-edit" data-id="${m.id}" title="Редактировать">${icon('edit',15)}</button>
       ${body?`<button class="mini-btn" data-action="msg-copy" data-id="${m.id}" title="Скопировать текст">${icon('copy',15)}</button>`:''}
       <button class="mini-btn danger" data-action="msg-delete" data-id="${m.id}" title="Удалить (можно вернуть)">${icon('trash',15)}</button>
