@@ -95,8 +95,9 @@
 .cn-viol-row .cn-viol-txt{font-size:13px;color:var(--amber-ink);line-height:1.5}
 .cn-viol-row .cn-viol-acts{display:flex;gap:6px;margin-top:8px}
 /* ---------- Лайтбокс: стрелки листания и свайп ---------- */
-.lightbox{touch-action:manipulation}
-.lb-stage{position:relative;display:flex;align-items:center;justify-content:center;touch-action:pan-y;max-width:92vw;max-height:70vh}
+.lightbox{touch-action:manipulation;overflow:hidden}
+.lb-stage{position:relative;display:flex;align-items:center;justify-content:center;touch-action:none;max-width:92vw;max-height:70vh}
+.lb-stage img,.lb-stage .art{transition:transform .12s ease;will-change:transform}
 .lb-stage img,.lb-stage .art{max-width:92vw;max-height:70vh;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);cursor:default;animation:dlgIn .3s}
 .lb-stage .art{width:min(860px,92vw);overflow:hidden}
 .lb-stage .art svg{width:100%;display:block}
@@ -108,6 +109,11 @@
 .lb-nav.next{right:10px}
 .lb-nav.next svg{transform:rotate(180deg)}
 .lb-counter{font-size:13px;font-weight:700;color:#F6E9DF;white-space:nowrap;margin-right:10px}
+.lb-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;z-index:4;pointer-events:none}
+.lb-top .lb-counter{pointer-events:none;background:rgba(12,6,8,.45);border:1px solid rgba(255,255,255,.18);padding:4px 11px;border-radius:999px;margin:0}
+.lb-close{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;touch-action:manipulation;transition:.15s}
+.lb-close:hover{background:rgba(255,255,255,.3)}
+.lb-cap{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(60vw,520px)}
 
 /* ---------- Полноэкранный композер ---------- */
 .compose-full{position:fixed;inset:0;z-index:140;background:var(--bg);display:flex;flex-direction:column}

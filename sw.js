@@ -1,4 +1,4 @@
-const CACHE = 'tea4two-v22';
+const CACHE = 'tea4two-v23';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css',
   './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/12-proxy.js', './js/04-cloud.js', './js/05-ai.js',
@@ -16,7 +16,7 @@ const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './assets/emojis-xhs/doge.png', './assets/emojis-xhs/yawning-cat.svg'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})));
 });
 
 self.addEventListener('activate', e => {

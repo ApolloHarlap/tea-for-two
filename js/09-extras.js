@@ -72,15 +72,30 @@ function installApp(){
 }
 function registerSW(){
   if(!('serviceWorker' in navigator) || location.protocol==='file:') return;
+  let swReloading=false, shownWorker=null, updateToastKill=null;
+  const showUpdate=worker=>{
+    if(!worker || worker===shownWorker) return;
+    shownWorker=worker;
+    if(updateToastKill) updateToastKill();
+    updateToastKill=toast('Доступна новая версия',{icon:'refresh',dur:0,sticky:true,action:{label:'Обновить',fn:()=>{
+      swReloading=true;
+      worker.postMessage('SKIP_WAITING');
+      setTimeout(()=>{ if(swReloading) location.reload(); },1200);
+    }}});
+  };
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(swReloading) location.reload(); });
   navigator.serviceWorker.register('sw.js').then(reg=>{
+    if(reg.waiting) showUpdate(reg.waiting);
     reg.addEventListener('updatefound',()=>{
       const nw=reg.installing; if(!nw) return;
       nw.addEventListener('statechange',()=>{
-        if(nw.state==='installed' && navigator.serviceWorker.controller){
-          toast('Готово обновление приложения',{icon:'refresh',dur:8000,action:{label:'Обновить',fn:()=>{ nw.postMessage('SKIP_WAITING'); setTimeout(()=>location.reload(),400); }}});
-        }
+        if(nw.state==='installed' && navigator.serviceWorker.controller) showUpdate(nw);
       });
     });
+    const check=()=>{ if(document.visibilityState==='visible') reg.update().catch(()=>{}); };
+    check();
+    document.addEventListener('visibilitychange',check);
+    setInterval(check,15*60*1000);
   }).catch(()=>{});
 }
 function injectHeaderTools(){
@@ -356,9 +371,11 @@ function tileHTML(x){
     const f=fileMeta(m.image)||{n:'файл'};
     thumb=`<button class="pb-file" data-action="file-dl" data-id="${m.id}" title="Скачать ${esc(f.n)}">${icon('file',22)}<i>${esc(fileExt(f.n))}</i></button>`;
   } else if(x.kind==='art'){
-    thumb=`<button class="pb-thumb" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">${ART[m.image.slice(4)]||''}</button>`;
+    const lb=m.sticker?'':` data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
+    thumb=`<button class="pb-thumb"${lb}>${ART[m.image.slice(4)]||''}</button>`;
   } else {
-    thumb=`<button class="pb-thumb" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"><img src="${esc(m.image)}" alt="" loading="lazy"></button>`;
+    const lb=m.sticker?'':` data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
+    thumb=`<button class="pb-thumb"${lb}><img src="${esc(m.image)}" alt="" loading="lazy"></button>`;
   }
   return `<div class="pb-tile ${x.st==='pin'?'pinned':''} ${x.st==='hide'?'hidden':''} ${sel?'sel':''}" data-mid="${m.id}" ${x.st==='pin'?'draggable="true"':''}>
     <span class="pb-check" data-action="board-sel" data-id="${m.id}">${sel?icon('check',12):''}</span>

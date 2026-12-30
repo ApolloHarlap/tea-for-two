@@ -36,16 +36,20 @@ function play(name){
 /* ---------- тосты + отмена ---------- */
 function toast(text, opts={}){
   const box = $('#toasts');
-  while(box.children.length >= 3) box.firstChild.remove();
-  const dur = opts.dur || 4200;
+  while(box.children.length >= 3){
+    const victim = [...box.children].find(x=>!x.classList.contains('sticky'));
+    if(!victim) break;
+    victim.remove();
+  }
+  const dur = opts.dur === 0 ? 0 : (opts.dur || 4200);
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = 'toast' + (opts.sticky ? ' sticky' : '');
   el.innerHTML = icon(opts.icon||'spark',18) + `<span>${esc(text)}</span>` +
     (opts.action ? `<button class="t-act">${esc(opts.action.label)}</button>` : '') +
-    `<i class="t-bar" style="animation-duration:${dur}ms"></i>`;
+    (dur ? `<i class="t-bar" style="animation-duration:${dur}ms"></i>` : '');
   const kill = ()=>{ el.classList.add('out'); setTimeout(()=>el.remove(),240); };
-  const timer = setTimeout(kill, dur);
-  if(opts.action) el.querySelector('.t-act').addEventListener('click', ()=>{ clearTimeout(timer); kill(); opts.action.fn(); });
+  const timer = dur ? setTimeout(kill, dur) : null;
+  if(opts.action) el.querySelector('.t-act').addEventListener('click', ()=>{ if(timer) clearTimeout(timer); kill(); opts.action.fn(); });
   box.appendChild(el);
   return kill;
 }
@@ -377,7 +381,7 @@ function msgHTML(m){
     imgHtml = m.image.startsWith('art:')
       ? `<div class="art-img" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">${ART[m.image.slice(4)]||''}</div>`
       : isSticker
-        ? `<img class="msg-sticker" src="${esc(m.image)}" alt="Стикер от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="Стикер · ${stamp(m.ts)}">`
+        ? `<img class="msg-sticker" src="${esc(m.image)}" alt="Стикер от ${esc(p.name)}" loading="lazy">`
         : `<img class="msg-img" src="${esc(m.image)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">`;
   }
   const inner = editing ? `
@@ -940,24 +944,27 @@ function setIdentity(k){
 }
 
 /* ---------- ЛАЙТБОКС с листанием ---------- */
-let lbList=[], lbIdx=0;
+let lbList=[], lbIdx=0, lbZoom=1, lbPanX=0, lbPanY=0;
 function lbItems(){
-  if(ui.view==='thread'&&ui.topicId) return topicMsgs(ui.topicId).filter(m=>m.image&&!isFileAtt(m.image)).map(m=>({src:m.image,cap:`${P(m.author).name} · ${stamp(m.ts)}`}));
+  if(ui.view==='thread'&&ui.topicId) return topicMsgs(ui.topicId).filter(m=>m.image&&!m.sticker&&!isFileAtt(m.image)).map(m=>({src:m.image,cap:`${P(m.author).name} · ${stamp(m.ts)}`}));
   return [];
 }
 function lbNav(d){ if(lbList.length<2) return; lbIdx=(lbIdx+d+lbList.length)%lbList.length; renderLightbox(); play('ui'); }
 function renderLightbox(){
   const root=$('#lightbox-root'); const it=lbList[lbIdx]; if(!it){ root.innerHTML=''; return; }
   const isArt=it.src.startsWith('art:');
+  lbZoom=1; lbPanX=0; lbPanY=0;
   root.innerHTML=`<div class="lightbox" id="lb">
+    <div class="lb-top">
+      <span class="lb-counter">${lbIdx+1} / ${lbList.length}</span>
+      <button class="lb-close" id="lb-x" title="Закрыть (Esc)" aria-label="Закрыть">${icon('x',22)}</button>
+    </div>
     ${lbList.length>1?`<button class="lb-nav prev" id="lb-prev" title="Предыдущее (←)">${icon('back',24)}</button><button class="lb-nav next" id="lb-next" title="Следующее (→)">${icon('back',24)}</button>`:''}
     <div class="lb-stage" id="lb-stage">${isArt?artHTML(it.src.slice(4)):`<img src="${esc(it.src)}" alt="">`}</div>
-    <div class="lb-bar"><span>${esc(it.cap||'')}</span>
-      ${lbList.length>1?`<span class="lb-counter">${lbIdx+1} / ${lbList.length}</span>`:''}
-      <button class="btn btn-soft btn-sm" id="lb-dl">${icon('download',15)} Скачать</button>
-      <button class="btn btn-soft btn-sm" id="lb-x">${icon('x',15)} Закрыть</button></div>
+    <div class="lb-bar"><span class="lb-cap">${esc(it.cap||'')}</span>
+      <button class="btn btn-soft btn-sm" id="lb-dl">${icon('download',15)} Скачать</button></div>
   </div>`;
-  const close=()=>{ root.innerHTML=''; };
+  const close=()=>{ root.innerHTML=''; lbZoom=1; lbPanX=0; lbPanY=0; };
   const doClose=(e)=>{ e.stopPropagation(); close(); };
   const doDl=(e)=>{
     e.stopPropagation(); const src=it.src;
@@ -965,24 +972,73 @@ function renderLightbox(){
     else if(src.startsWith('data:')){ const a=document.createElement('a'); a.href=src; a.download='photo.jpg'; document.body.appendChild(a); a.click(); a.remove(); }
     else window.open(src,'_blank','noopener');
   };
-  // десктоп: click
+  const media=()=>$('#lb-stage') ? $('#lb-stage').querySelector('img, .art') : null;
+  const applyZoom=()=>{ const m=media(); if(!m) return; m.style.transformOrigin='center center'; m.style.transform = lbZoom===1 ? '' : `translate(${lbPanX}px, ${lbPanY}px) scale(${lbZoom})`; };
   $('#lb').addEventListener('click',e=>{ if(e.target.id==='lb') close(); });
   $('#lb-x').addEventListener('click',doClose);
   $('#lb-dl').addEventListener('click',doDl);
   const pv=$('#lb-prev'), nx=$('#lb-next');
   if(pv) pv.addEventListener('click',e=>{ e.stopPropagation(); lbNav(-1); });
   if(nx) nx.addEventListener('click',e=>{ e.stopPropagation(); lbNav(1); });
-  // телефон: pointerup (гарантированно срабатывает)
   $('#lb').addEventListener('pointerup',e=>{ if(e.target.id==='lb') close(); });
   $('#lb-x').addEventListener('pointerup',doClose);
   $('#lb-dl').addEventListener('pointerup',doDl);
   if(pv) pv.addEventListener('pointerup',e=>{ e.stopPropagation(); lbNav(-1); });
   if(nx) nx.addEventListener('pointerup',e=>{ e.stopPropagation(); lbNav(1); });
-  // свайп по картинке
-  const stage=$('#lb-stage'); let sx=null;
-  stage.addEventListener('pointerdown',e=>{ sx=e.clientX; });
-  stage.addEventListener('pointerup',e=>{ if(sx==null) return; const dx=e.clientX-sx; sx=null; if(Math.abs(dx)>45) lbNav(dx<0?1:-1); });
-  stage.addEventListener('pointercancel',()=>{ sx=null; });
+  const stage=$('#lb-stage');
+  const pointers=new Map();
+  let pinchStart=null, dragStart=null, lastTap=0, lastTapX=0, lastTapY=0, moved=false;
+  const dist=(a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+  stage.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse' && e.button!==0) return;
+    if(stage.setPointerCapture) try{ stage.setPointerCapture(e.pointerId); }catch(_){}
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2){
+      const [a,b]=[...pointers.values()];
+      pinchStart={d:Math.max(1,dist(a,b)), zoom:lbZoom};
+      dragStart=null; moved=false;
+    } else if(pointers.size===1){
+      dragStart={x:e.clientX,y:e.clientY, panX:lbPanX, panY:lbPanY};
+      moved=false;
+    }
+  });
+  stage.addEventListener('pointermove',e=>{
+    if(!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2 && pinchStart){
+      const [a,b]=[...pointers.values()];
+      lbZoom=Math.max(1,Math.min(4, pinchStart.zoom * dist(a,b)/pinchStart.d));
+      if(lbZoom===1){ lbPanX=0; lbPanY=0; }
+      applyZoom(); moved=true; e.preventDefault();
+    } else if(pointers.size===1 && dragStart){
+      const dx=e.clientX-dragStart.x, dy=e.clientY-dragStart.y;
+      if(Math.abs(dx)>6 || Math.abs(dy)>6) moved=true;
+      if(lbZoom>1){ lbPanX=dragStart.panX+dx; lbPanY=dragStart.panY+dy; applyZoom(); e.preventDefault(); }
+    }
+  });
+  const endPointer=e=>{
+    if(!pointers.has(e.pointerId)) return;
+    const wasPinch=pointers.size===2;
+    pointers.delete(e.pointerId);
+    if(wasPinch){ pinchStart=null; dragStart=null; if(lbZoom<=1){ lbZoom=1; lbPanX=0; lbPanY=0; applyZoom(); } return; }
+    if(!dragStart) return;
+    const dx=e.clientX-dragStart.x, dy=e.clientY-dragStart.y;
+    const wasZoomed=lbZoom>1;
+    dragStart=null;
+    if(!moved){
+      const now=Date.now();
+      if(now-lastTap<320 && Math.hypot(e.clientX-lastTapX,e.clientY-lastTapY)<28){
+        lbZoom = lbZoom>1 ? 1 : 2; lbPanX=0; lbPanY=0; applyZoom(); lastTap=0; play('ui');
+        return;
+      }
+      lastTap=now; lastTapX=e.clientX; lastTapY=e.clientY;
+    }
+    if(!wasZoomed && Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)){ lbNav(dx<0?1:-1); return; }
+    if(lbZoom<=1){ lbZoom=1; lbPanX=0; lbPanY=0; applyZoom(); }
+  };
+  stage.addEventListener('pointerup',endPointer);
+  stage.addEventListener('pointercancel',e=>{ pointers.delete(e.pointerId); pinchStart=null; dragStart=null; });
+  applyZoom();
 }
 function openLightbox(src, cap){
   lbList=lbItems(); lbIdx=lbList.findIndex(x=>x.src===src);
