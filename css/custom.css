@@ -101,7 +101,7 @@
 .lb-stage img,.lb-stage .art{max-width:92vw;max-height:70vh;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);cursor:default;animation:dlgIn .3s}
 .lb-stage .art{width:min(860px,92vw);overflow:hidden}
 .lb-stage .art svg{width:100%;display:block}
-.lb-bar{touch-action:manipulation;pointer-events:auto}
+.lb-bar{touch-action:manipulation;pointer-events:auto;flex-wrap:wrap;justify-content:center}
 .lb-bar button{touch-action:manipulation;pointer-events:auto}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;z-index:3;transition:.15s;cursor:pointer;touch-action:manipulation}
 .lb-nav:hover{background:rgba(255,255,255,.3)}
@@ -278,6 +278,7 @@ html,body{overflow-x:hidden !important;max-width:100%}
   #composer-ta{max-height:34vh !important;overflow-y:auto}
   .thread-cols{padding-bottom:0}
   #msg-list{padding-bottom:calc(var(--composer-h, 170px) + 28px)}
+  #msg-list .msg{scroll-margin-bottom:calc(var(--composer-h, 170px) + 28px)}
 }
 #app-header .unread-total{pointer-events:auto;cursor:pointer}
 .ib-card.ib-hasbg{background-size:cover;background-position:center;border:none;position:relative;overflow:hidden;min-height:210px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;padding:0}

@@ -48,7 +48,7 @@ document.addEventListener('click', e=>{
     case 'msg-delete': deleteMessages([id]); break;
     case 'msg-react': toggleReact(id); break;
     case 'msg-expand': { if(ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); renderList(); play('ui'); } break;
-    case 'lightbox': e.stopPropagation(); openLightbox(el.dataset.src, el.dataset.cap); break;
+    case 'lightbox': e.stopPropagation(); openLightbox(el.dataset.src, el.dataset.cap, el.dataset.mid); break;
     case 'send': sendMessage(); break;
     case 'attach-menu': openMenu(el, [
       {icon:'upload', label:'Загрузить с устройства', fn:()=>pickFile('image/*', attachFile)},
@@ -108,8 +108,11 @@ document.addEventListener('click', e=>{
     case 'notes-open': openIdeaBoard(); break;
     case 'board-to-thread': {
       const t=topicById(ui.topicId); if(!t) break;
-      t.stage='fic'; persist(); dbUpdateTopic(t);
-      ui.view='thread'; renderThread(true);
+      ui.view='thread';
+      renderThread(false);
+      scrollToEnd(false);
+      requestAnimationFrame(()=>{ scrollToEnd(false); requestAnimationFrame(()=>scrollToEnd(false)); });
+      setTimeout(()=>scrollToEnd(false),300);
       toast('Перешли к переписке',{icon:'chat'});
     } break;
     case 'note-edit': {

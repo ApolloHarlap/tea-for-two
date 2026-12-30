@@ -261,7 +261,7 @@ function renderGrid(){
 }
 
 /* ---------- ТРЕД ---------- */
-function openTopic(id){
+function openTopic(id, opts={}){
   const t = topicById(id); if(!t) return;
   ui.galleryScroll = window.scrollY;
   ui.view = 'thread'; ui.topicId = id;
@@ -269,7 +269,12 @@ function openTopic(id){
   ui.mq = ''; ui.selectMode = false; ui.selected.clear(); ui.editingId = null; ui.attach = null; ui.pasteText = null; ui.replyTo = null;
   ui.reader = t.status==='archived';
   ui.author = t.bot ? 'all' : (prefs.authorByTopic[id] || 'all');
-  renderThread(true);
+  if(!opts.thread && isIdeaTopic(t) && t.status!=='archived' && typeof openIdeaBoard==='function'){
+    ui.view='board';
+    openIdeaBoard();
+  } else {
+    renderThread(true);
+  }
 }
 function goGallery(){
   readerCleanup();
@@ -379,10 +384,10 @@ function msgHTML(m){
   let imgHtml = '';
   if(m.image){
     imgHtml = m.image.startsWith('art:')
-      ? `<div class="art-img" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">${ART[m.image.slice(4)]||''}</div>`
+      ? `<div class="art-img" data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">${ART[m.image.slice(4)]||''}</div>`
       : isSticker
         ? `<img class="msg-sticker" src="${esc(m.image)}" alt="Стикер от ${esc(p.name)}" loading="lazy">`
-        : `<img class="msg-img" src="${esc(m.image)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">`;
+        : `<img class="msg-img" src="${esc(m.image)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}">`;
   }
   const inner = editing ? `
     <div class="edit-box">
@@ -447,11 +452,12 @@ function renderList(scrollBottom=false){
 function scrollToEnd(smooth){
   const list = $('#msg-list'); if(!list) return;
   syncComposerGap();
+  const last = list.lastElementChild;
   if(isMobileLayout()){
-    window.scrollTo({top: document.body.scrollHeight, behavior: smooth?'smooth':'auto'});
+    if(last) last.scrollIntoView({block:'end', behavior: smooth?'smooth':'auto'});
+    else window.scrollTo({top: document.body.scrollHeight, behavior: smooth?'smooth':'auto'});
     return;
   }
-  const last = list.lastElementChild;
   if(last) last.scrollIntoView({block:'end', behavior:smooth?'smooth':'auto'});
   else window.scrollTo(0, document.body.scrollHeight);
 }
@@ -521,6 +527,7 @@ function jumpToMsg(id){
   if(!el){ ui.mq=''; ui.author='all'; const s=$('#msg-search'); if(s)s.value=''; renderList();
     el=document.querySelector(`.msg[data-id="${id}"]`); }
   if(!el){ toast('Исходное сообщение не найдено',{icon:'chat'}); return; }
+  document.querySelectorAll('.msg.flash').forEach(x=>x.classList.remove('flash'));
   el.scrollIntoView({block:'center',behavior:'smooth'});
   el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
   setTimeout(()=>el.classList.remove('flash'),1700);
@@ -875,7 +882,7 @@ function openMenu(anchor, items){
 }
 function topicMenuItems(t, anchor){
   const items = [
-    {icon:'chat', label:'Открыть переписку', fn:()=>openTopic(t.id)},
+    {icon:'chat', label:'Открыть переписку', fn:()=>openTopic(t.id,{thread:true})},
     {icon:'edit', label:'Изменить тему', fn:()=>topicModal(t)},
     {icon:'download', label:'Экспорт .txt', fn:()=>exportTopicTxt(t.id)},
     {icon:'download', label:'Экспорт .json', fn:()=>exportTopicJson(t.id)}
@@ -946,7 +953,7 @@ function setIdentity(k){
 /* ---------- ЛАЙТБОКС с листанием ---------- */
 let lbList=[], lbIdx=0, lbZoom=1, lbPanX=0, lbPanY=0;
 function lbItems(){
-  if(ui.view==='thread'&&ui.topicId) return topicMsgs(ui.topicId).filter(m=>m.image&&!m.sticker&&!isFileAtt(m.image)).map(m=>({src:m.image,cap:`${P(m.author).name} · ${stamp(m.ts)}`}));
+  if(ui.view==='thread'&&ui.topicId) return topicMsgs(ui.topicId).filter(m=>m.image&&!m.sticker&&!isFileAtt(m.image)).map(m=>({id:m.id,src:m.image,cap:`${P(m.author).name} · ${stamp(m.ts)}`}));
   return [];
 }
 function lbNav(d){ if(lbList.length<2) return; lbIdx=(lbIdx+d+lbList.length)%lbList.length; renderLightbox(); play('ui'); }
@@ -962,6 +969,7 @@ function renderLightbox(){
     ${lbList.length>1?`<button class="lb-nav prev" id="lb-prev" title="Предыдущее (←)">${icon('back',24)}</button><button class="lb-nav next" id="lb-next" title="Следующее (→)">${icon('back',24)}</button>`:''}
     <div class="lb-stage" id="lb-stage">${isArt?artHTML(it.src.slice(4)):`<img src="${esc(it.src)}" alt="">`}</div>
     <div class="lb-bar"><span class="lb-cap">${esc(it.cap||'')}</span>
+      ${it.id?`<button class="btn btn-soft btn-sm" id="lb-go">${icon('chat',15)} К сообщению</button>`:''}
       <button class="btn btn-soft btn-sm" id="lb-dl">${icon('download',15)} Скачать</button></div>
   </div>`;
   const close=()=>{ root.innerHTML=''; lbZoom=1; lbPanX=0; lbPanY=0; };
@@ -977,6 +985,8 @@ function renderLightbox(){
   $('#lb').addEventListener('click',e=>{ if(e.target.id==='lb') close(); });
   $('#lb-x').addEventListener('click',doClose);
   $('#lb-dl').addEventListener('click',doDl);
+  const doGo=(e)=>{ e.stopPropagation(); close(); if(ui.reader){ ui.reader=false; renderThread(false); } if(it.id) jumpToMsg(it.id); };
+  if($('#lb-go')){ $('#lb-go').addEventListener('click',doGo); $('#lb-go').addEventListener('pointerup',doGo); }
   const pv=$('#lb-prev'), nx=$('#lb-next');
   if(pv) pv.addEventListener('click',e=>{ e.stopPropagation(); lbNav(-1); });
   if(nx) nx.addEventListener('click',e=>{ e.stopPropagation(); lbNav(1); });
@@ -1040,9 +1050,11 @@ function renderLightbox(){
   stage.addEventListener('pointercancel',e=>{ pointers.delete(e.pointerId); pinchStart=null; dragStart=null; });
   applyZoom();
 }
-function openLightbox(src, cap){
-  lbList=lbItems(); lbIdx=lbList.findIndex(x=>x.src===src);
-  if(lbIdx<0){ lbList=[{src:src,cap:cap||''}]; lbIdx=0; }
+function openLightbox(src, cap, msgId){
+  lbList=lbItems();
+  lbIdx = msgId ? lbList.findIndex(x=>x.id===msgId) : -1;
+  if(lbIdx<0) lbIdx=lbList.findIndex(x=>x.src===src);
+  if(lbIdx<0){ lbList=[{id:msgId||null,src:src,cap:cap||''}]; lbIdx=0; }
   renderLightbox();
 }
 

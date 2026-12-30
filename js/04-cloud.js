@@ -190,7 +190,7 @@ function subscribeCloud(){
         play('receive');
         if(!(ui.view==='thread' && ui.topicId===m.topicId)){
           const t = topicById(m.topicId);
-          toast(`${P(m.author).name} написала в «${t?t.title:'…'}»`, {icon:'chat', action:{label:'Открыть', fn:()=>openTopic(m.topicId)}});
+          toast(`${P(m.author).name} написала в «${t?t.title:'…'}»`, {icon:'chat', action:{label:'Открыть', fn:()=>openTopic(m.topicId,{thread:true})}});
         }
       }
     }
