@@ -8,6 +8,9 @@
 ================================================================ */
 
 const TOUR_KEY = 'tea4two.tour.session';
+const TOUR_DONE_KEY = 'tea4two.tour.done';
+const TOUR_PROMPT_KEY = 'tea4two.tour.prompt';
+const TOUR_RELEASE = '35'; // менять вместе с версией кэша
 const TOUR_STICKER_ID = 'tour-training-sticker';
 const TOUR_STICKER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <rect width="256" height="256" rx="56" fill="#2A1B24"/>
@@ -598,6 +601,7 @@ function tourFinish(){
   if(Tour.poll){ clearInterval(Tour.poll); Tour.poll = 0; }
   tourCleanupData();
   Tour.completed = true;
+  LS.set(TOUR_DONE_KEY, true);
   tourRenderFinal();
   play('success');
 }
@@ -683,6 +687,48 @@ document.addEventListener('click', e => {
   if(e.target.closest('[data-tour-start]')){ e.preventDefault(); tourStart(); }
 });
 
+/* ---------- приглашение после обновления ---------- */
+function tourDone(){ return LS.get(TOUR_DONE_KEY, false) === true; }
+function tourPromptSeen(){ return LS.get(TOUR_PROMPT_KEY, '') === TOUR_RELEASE; }
+function tourInviteMaybe(){
+  if(!state || !identity || Tour.active || tourDone() || tourPromptSeen()) return;
+  if(ui.view === 'thread') return;
+  if(!state.topics.some(t=>!t.bot && !t.local)) return;
+  const mr = document.getElementById('modal-root');
+  if(mr && mr.children.length) return;
+  LS.set(TOUR_PROMPT_KEY, TOUR_RELEASE);
+  tourInviteRender();
+}
+function tourInviteRender(){
+  const root = document.getElementById('modal-root');
+  if(!root) return;
+  root.innerHTML = `<div class="scrim" data-scrim><div class="dialog tour-invite" role="dialog" aria-modal="true" aria-labelledby="tour-invite-title">
+    <div class="dlg-head"><span class="tour-invite-ico">${icon('spark',18)}</span><h3 id="tour-invite-title">Что нового?</h3><button class="icon-btn" type="button" data-tour-invite-close aria-label="Закрыть">${icon('x',18)}</button></div>
+    <div class="dlg-body">
+      <p style="color:var(--ink2);font-weight:600;margin:0 0 10px">В «Чае на двоих» появился <b>интерактивный тур из шести шагов</b>: можно всё потрогать своими руками, не трогая настоящий архив.</p>
+      <div class="tour-invite-steps">
+        <span class="tour-invite-step">${icon('board',12)} Идеи и Доска</span>
+        <span class="tour-invite-step">${icon('menu',12)} Единое меню</span>
+        <span class="tour-invite-step">${icon('image',12)} Смайлы и стикеры</span>
+        <span class="tour-invite-step">${icon('search',12)} Повторы</span>
+        <span class="tour-invite-step">${icon('vibe',12)} Атмосфера</span>
+        <span class="tour-invite-step">${icon('archive',12)} Архив</span>
+      </div>
+      <div class="d-note">Тур идёт в локальной песочнице: тема, сообщения и стикер удалятся при выходе. Настоящий архив и Supabase не затрагиваются.</div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-soft" type="button" data-tour-invite-close>Позже</button>
+      <button class="btn btn-primary" type="button" data-tour-start>${icon('spark',15)} Пройти тур</button>
+    </div>
+  </div></div>`;
+  const close = ()=>{ closeModal(); play('ui'); };
+  root.querySelectorAll('[data-tour-invite-close]').forEach(b=>b.addEventListener('click', close));
+  root.querySelector('[data-scrim]').addEventListener('click', e=>{ if(e.target.hasAttribute('data-scrim')) close(); });
+  setTimeout(()=>{ const b=root.querySelector('[data-tour-start]'); if(b) b.focus(); }, 80);
+}
+
+setTimeout(tourInviteMaybe, 1500);
+
 /* ---------- входы: настройки, справка, меню инструментов ---------- */
 const _tourRenderDrawer = renderDrawer;
 renderDrawer = function(){
@@ -730,6 +776,7 @@ setTimeout(tourBootCleanup, 0);
 window.tourStart = tourStart;
 window.__tour = {
   start:tourStart,
+  invite:tourInviteMaybe,
   exit:tourExit,
   active:()=>Tour.active,
   step:()=>Tour.stepIndex,
