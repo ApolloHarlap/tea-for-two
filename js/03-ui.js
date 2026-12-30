@@ -455,10 +455,20 @@ const nearBottom = () => window.innerHeight + window.scrollY > document.body.scr
 
 /* ---------- запас под закреплённый композер (мобильная вёрстка) ---------- */
 const isMobileLayout = () => window.matchMedia('(max-width:760px)').matches;
+let composerScrollRAF = 0;
 function syncComposerGap(){
   const comp = document.getElementById('composer');
   const h = (comp && isMobileLayout()) ? Math.ceil(comp.getBoundingClientRect().height) : 0;
+  const prev = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--composer-h')) || 0;
+  const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 12;
   document.documentElement.style.setProperty('--composer-h', h + 'px');
+  if(h !== prev && atBottom && isMobileLayout() && ui.view==='thread'){
+    if(h > prev) window.scrollBy(0, h - prev);
+    cancelAnimationFrame(composerScrollRAF);
+    composerScrollRAF = requestAnimationFrame(()=>{
+      composerScrollRAF = requestAnimationFrame(()=>{ composerScrollRAF = 0; if(ui.view==='thread') scrollToEnd(false); });
+    });
+  }
 }
 let composerRO = null, composerEl = null;
 function watchComposer(){
