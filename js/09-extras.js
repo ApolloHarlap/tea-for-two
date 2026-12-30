@@ -1929,6 +1929,7 @@ function openIdeaBoard(){
   if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   t.notes=t.notes||[];
   ui.view='board';
+  if(typeof mountJumpNav==='function') mountJumpNav();
   $('#main').innerHTML=`
     <div class="ib-wrap">
       <div class="ib-top">
@@ -2332,7 +2333,24 @@ document.addEventListener('click',e=>{
     if(bg){ const m=bg.match(/url\(["']?(.*?)["']?\)/); if(m&&m[1]) return {src:m[1], img:null}; }
     return null;
   };
+  const addTextToggle=(card,txt)=>{
+    if(card.querySelector('.ib-more')) return;
+    requestAnimationFrame(()=>{
+      if(card.querySelector('.ib-more') || txt.scrollHeight <= txt.clientHeight + 2) return;
+      const b=document.createElement('button');
+      b.className='ib-more'; b.type='button'; b.textContent='Показать больше';
+      b.setAttribute('aria-expanded','false');
+      b.addEventListener('click',()=>{
+        const open=card.classList.toggle('ib-open');
+        b.textContent=open?'Свернуть':'Показать больше';
+        b.setAttribute('aria-expanded', String(open));
+      });
+      txt.insertAdjacentElement('afterend',b);
+    });
+  };
   const enhance=(card)=>{
+    const txt=card.querySelector('.ib-text');
+    if(txt) addTextToggle(card,txt);
     const info=srcOf(card); if(!info) return;
     if(info.img){
       card.classList.add('ib-hasbg');
@@ -2352,20 +2370,6 @@ document.addEventListener('click',e=>{
     }
     const glass=card.querySelector('.ib-glass');
     if(glass){ glass.style.position='relative'; glass.style.zIndex='1'; }
-    const txt=card.querySelector('.ib-text');
-    if(txt){
-      txt.style.cssText+=';display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;line-clamp:6;overflow:hidden';
-      if(!card.querySelector('.ib-more')){
-        requestAnimationFrame(()=>{
-          if(txt.scrollHeight>txt.clientHeight+2){
-            const b=document.createElement('button'); b.className='ib-more'; b.type='button'; b.textContent='развернуть';
-            b.style.cssText='display:block;width:100%;margin:6px 0 0;padding:6px 0;background:transparent;border:none;border-top:1px dashed rgba(255,255,255,.3);color:#fff;opacity:.75;font:inherit;font-size:12px;cursor:pointer';
-            b.addEventListener('click',()=>{ const o=card.classList.toggle('ib-open'); txt.style.display=o?'block':'-webkit-box'; b.textContent=o?'свернуть':'развернуть'; });
-            txt.insertAdjacentElement('afterend',b);
-          }
-        });
-      }
-    }
   };
   const grid=document.getElementById('ib-grid');
   if(grid){

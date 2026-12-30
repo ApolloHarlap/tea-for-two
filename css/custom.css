@@ -214,6 +214,10 @@ body{overflow-x:clip}
   .ib-grid{columns:2;column-gap:8px}
   .ib-card{margin-bottom:8px}
 }
+@media (max-width:600px){
+  .ib-grid{columns:1;column-gap:0}
+  .ib-card{margin-bottom:14px}
+}
 .ib-card.st-rose{background:var(--surface2);background:color-mix(in srgb,var(--rose) 12%,var(--surface));border-color:color-mix(in srgb,var(--rose) 45%,var(--line))}
 .ib-card.st-amber{background:var(--surface2);background:color-mix(in srgb,var(--amber) 12%,var(--surface));border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
 .ib-card.st-teal{background:var(--surface2);background:color-mix(in srgb,var(--teal) 12%,var(--surface));border-color:color-mix(in srgb,var(--teal) 45%,var(--line))}
@@ -246,6 +250,7 @@ body{overflow-x:clip}
 .ib-card.sh-fold::after{content:'';position:absolute;right:0;bottom:0;border-width:0 0 20px 20px;border-style:solid;border-color:transparent transparent var(--bg) transparent;filter:drop-shadow(-2px -2px 2px rgba(0,0,0,.18));pointer-events:none}
 .ib-card.sh-tilt{transform:rotate(-1.3deg)}
 .ib-card.sh-tilt:nth-child(even){transform:rotate(1.1deg)}
+.ib-card.ib-open{transform:none !important}
 .ib-shapes{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
 .ib-shp{width:26px;height:26px;border:2px solid var(--line);border-radius:6px;background:var(--surface2);cursor:pointer;padding:0;position:relative}
 .ib-shp.on{outline:2px solid var(--ink);outline-offset:2px}
@@ -291,7 +296,7 @@ html,body{overflow-x:hidden !important;max-width:100%}
 .ib-card.ib-hasbg .ib-acts .mini-btn{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.22)}
 .ib-card .ib-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;line-clamp:6;overflow:hidden}
 .ib-card.ib-open .ib-text{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible}
-.ib-more{display:block;width:100%;margin:6px 0 0;padding:6px 0;background:transparent;border:none;border-top:1px dashed rgba(128,128,128,.35);color:inherit;opacity:.75;font:inherit;font-size:12px;letter-spacing:.4px;cursor:pointer}
+.ib-more{display:block;width:100%;margin:8px 0 0;padding:9px 0;background:transparent;border:none;border-top:1px dashed rgba(128,128,128,.35);color:inherit;opacity:.78;font:inherit;font-size:12px;font-weight:800;text-align:center;letter-spacing:.3px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ib-more:hover{opacity:1}
 .ib-card.ib-hasbg .ib-more{border-top-color:rgba(255,255,255,.3);color:#fff}
 @media (max-width:760px){ .ib-grid{grid-template-columns:1fr !important} }
