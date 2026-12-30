@@ -58,7 +58,7 @@ function decorateUnread(){
 const _renderGridBase=renderGrid;
 renderGrid=function(){ _renderGridBase(); decorateUnread(); };
 const _openTopicBase=openTopic;
-openTopic=function(id){ readPosNow(); markTopicRead(id); _openTopicBase(id); };
+openTopic=function(id,opts){ readPosNow(); markTopicRead(id); _openTopicBase(id,opts); };
 const _goGalleryBase=goGallery;
 goGallery=function(){ readPosNow(); if(ui.topicId) markTopicRead(ui.topicId); _goGalleryBase(); };
 
@@ -132,7 +132,7 @@ function openUnreadMenu(anchor){
     fn:()=>{
       const since=prefs.lastRead[r.t.id]||0;
       const first=state.messages.filter(m=>m.topicId===r.t.id&&m.author!==identity&&m.ts>since).sort((a,b)=>a.ts-b.ts)[0];
-      openTopic(r.t.id);
+      openTopic(r.t.id,{thread:true});
       if(first) setTimeout(()=>jumpToMsg(first.id),300);
     }
   })));
@@ -283,7 +283,7 @@ document.addEventListener('click',e=>{
   else if(a==='view-save') saveView();
   else if(a==='view-apply') applyView(+el.dataset.i);
   else if(a==='view-del') delView(+el.dataset.i);
-  else if(a==='gs-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id); setTimeout(()=>jumpToMsg(mid),300); }
+  else if(a==='gs-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id,{thread:true}); setTimeout(()=>jumpToMsg(mid),300); }
   });
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); openGlobalSearch(); }
@@ -371,10 +371,10 @@ function tileHTML(x){
     const f=fileMeta(m.image)||{n:'файл'};
     thumb=`<button class="pb-file" data-action="file-dl" data-id="${m.id}" title="Скачать ${esc(f.n)}">${icon('file',22)}<i>${esc(fileExt(f.n))}</i></button>`;
   } else if(x.kind==='art'){
-    const lb=m.sticker?'':` data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
+    const lb=m.sticker?'':` data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
     thumb=`<button class="pb-thumb"${lb}>${ART[m.image.slice(4)]||''}</button>`;
   } else {
-    const lb=m.sticker?'':` data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
+    const lb=m.sticker?'':` data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
     thumb=`<button class="pb-thumb"${lb}><img src="${esc(m.image)}" alt="" loading="lazy"></button>`;
   }
   return `<div class="pb-tile ${x.st==='pin'?'pinned':''} ${x.st==='hide'?'hidden':''} ${sel?'sel':''}" data-mid="${m.id}" ${x.st==='pin'?'draggable="true"':''}>
@@ -768,7 +768,7 @@ document.addEventListener('click',e=>{
   if(sp){ e.stopPropagation(); sp.classList.toggle('open'); return; }
   const el=e.target.closest('[data-action]'); if(!el) return;
   if(el.dataset.action==='open-memory') openMemory('random');
-  else if(el.dataset.action==='mem-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id); setTimeout(()=>jumpToMsg(mid),300); }
+  else if(el.dataset.action==='mem-open'){ const id=el.dataset.id, mid=el.dataset.mid; closeModal(); openTopic(id,{thread:true}); setTimeout(()=>jumpToMsg(mid),300); }
 });
 /* ---------- Шторка вкладок темы ---------- */
 function openTopicSheet(){
