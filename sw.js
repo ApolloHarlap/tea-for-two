@@ -1,4 +1,4 @@
-const CACHE = 'tea4two-v29';
+const CACHE = 'tea4two-v30';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css',
   './js/01-core.js', './js/02-state.js', './js/03-ui.js', './js/12-proxy.js', './js/04-cloud.js', './js/05-ai.js',
@@ -13,7 +13,12 @@ const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './assets/emojis-twemoji/1f602.svg',
   './assets/emojis-xhs/laugh-cry.png', './assets/emojis-xhs/face-pull.png', './assets/emojis-xhs/shy.png',
   './assets/emojis-xhs/heart-eyes.png', './assets/emojis-xhs/sweat.png', './assets/emojis-xhs/facepalm.png',
-  './assets/emojis-xhs/doge.png', './assets/emojis-xhs/yawning-cat.svg'];
+  './assets/emojis-xhs/doge.png', './assets/emojis-xhs/yawning-cat.svg',
+  './assets/emojis-xhs/side-eye.png', './assets/emojis-xhs/selfie.png', './assets/emojis-xhs/awkward.png',
+  './assets/emojis-xhs/giggle.png', './assets/emojis-xhs/disdain.png', './assets/emojis-xhs/crying.png',
+  './assets/emojis-xhs/snicker.png', './assets/emojis-xhs/panicked.png', './assets/emojis-xhs/thumbs-up.png',
+  './assets/emojis-xhs/lurking.png', './assets/emojis-xhs/smitten.png', './assets/emojis-xhs/fairy.png',
+  './assets/emojis-xhs/good-night.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})));
