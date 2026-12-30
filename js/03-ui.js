@@ -219,8 +219,9 @@ function renderGrid(){
   const draggable = ui.sort==='manual' && !ui.q;
   ensureWorkTopic();
   const workCard = (ui.statusFilter==='all' && !ui.q) ? `<article class="card work-card" style="--i:-1" data-action="open-work">
-    <div class="cover work-cover">${coverHTML('art:tea')}<span class="status-badge work">${icon('spark',12)} программа</span></div>
+    <div class="cover work-cover">${coverHTML('art:tea')}</div>
     <div class="card-body">
+      <span class="status-badge work">${icon('spark',12)} программа</span>
       <h3>Рабочее</h3>
       <div class="desc">Чат с программой: пришлите картинку — сохраню стикер и привяжу подсказку для вызова.</div>
       <div class="card-meta">
@@ -235,11 +236,12 @@ function renderGrid(){
     const idea = (t.status||'active')!=='archived' && ((t.stage||'')==='idea' || (!t.stage && !mm.length));
     const badge = t.status==='archived' ? ['book','архив'] : idea ? ['spark','идея'] : ['edit','в работе'];
     return `<article class="card" style="--i:${i}" data-action="open-topic" data-id="${t.id}" ${draggable?'draggable="true"':''}>
-      <div class="cover">${coverHTML(t.cover)}<span class="status-badge ${t.status==='archived'?'arch':''}">${icon(badge[0],12)} ${badge[1]}</span>
+      <div class="cover">${t.cover?coverHTML(t.cover):'<div class="art card-cover-art" aria-hidden="true"></div>'}
         ${draggable?`<span class="grip" title="Перетащите, чтобы поменять порядок">${icon('grip',16)}</span>`:''}
         <button class="cover-menu" data-action="card-menu" data-id="${t.id}" title="Действия с темой">${icon('dots',18)}</button>
       </div>
       <div class="card-body">
+        <span class="status-badge ${t.status==='archived'?'arch':''}">${icon(badge[0],12)} ${badge[1]}</span>
         <h3>${esc(t.title)}</h3>
         <div class="desc">${esc(t.desc)||'Без описания — пока что.'}</div>
         <div class="card-meta">
