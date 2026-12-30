@@ -1,0 +1,115 @@
+/* ============ ИНТЕРАКТИВНЫЙ ТУР-КВЕСТ ============ */
+#tour-root{position:relative;z-index:260}
+.tour-card{
+  position:fixed;z-index:260;width:min(392px,calc(100vw - 24px));
+  max-height:min(74vh,540px);display:flex;flex-direction:column;
+  padding:14px 16px 13px;border-radius:20px;
+  border:1.5px solid var(--line2);background:var(--overlay);
+  box-shadow:0 22px 60px rgba(40,22,12,.32),0 2px 0 rgba(255,255,255,.35) inset;
+  color:var(--ink);font-size:13.5px;line-height:1.45;
+  transition:left .22s ease,top .22s ease,opacity .22s ease;
+}
+[data-theme="night"] .tour-card,.vibe-deep .tour-card{box-shadow:0 24px 64px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.06) inset}
+.tc-top{display:flex;align-items:center;gap:8px;flex:none}
+.tc-step{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+  background:var(--rose-soft);color:var(--rose-ink);border:1px solid color-mix(in srgb,var(--rose) 45%,transparent);
+  font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;
+}
+.tc-exit{
+  margin-left:auto;padding:4px 9px;border-radius:9px;border:1px solid transparent;
+  background:transparent;color:var(--ink3);font-size:11.5px;font-weight:800;line-height:1.2;
+  transition:.15s;white-space:nowrap;
+}
+.tc-exit:hover{background:var(--red-soft);color:var(--red-ink);border-color:color-mix(in srgb,var(--red) 35%,transparent)}
+.tc-dots{display:flex;gap:4px;margin:9px 0 3px;flex:none}
+.tc-dot{height:3px;flex:1;border-radius:999px;background:var(--line);transition:background .25s}
+.tc-dot.on{background:var(--rose)}
+.tc-dot.past{background:color-mix(in srgb,var(--rose) 45%,var(--line))}
+.tour-card h3{
+  display:flex;align-items:center;gap:7px;margin:7px 0 4px;
+  font-family:'Comfortaa','Nunito',sans-serif;font-size:16px;line-height:1.25;flex:none;
+}
+.tour-card h3 svg{color:var(--caramel);flex:none}
+.tc-body{overflow:auto;overscroll-behavior:contain;min-height:0}
+.tour-card p{margin:0;color:var(--ink2);font-weight:700}
+.tour-card p b{color:var(--ink)}
+.tour-card .tc-tip{
+  margin-top:8px;padding:7px 9px;border-radius:10px;
+  background:var(--surface2);border:1px dashed var(--line2);
+  font-size:11.5px;font-weight:700;color:var(--ink3);
+}
+.tc-foot{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-top:11px;padding-top:9px;border-top:1px solid var(--line);flex:none;
+}
+.tc-foot .btn{font-size:12px;padding:6px 10px}
+.tc-sandbox{
+  margin-left:auto;display:inline-flex;align-items:center;gap:4px;
+  font-size:10px;font-weight:800;color:var(--teal-ink);letter-spacing:.02em;white-space:nowrap;
+}
+.tc-sandbox::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+
+.tour-spot{
+  position:fixed;z-index:255;pointer-events:none;opacity:0;
+  border:2px solid var(--rose);border-radius:14px;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 22%,transparent),0 0 26px color-mix(in srgb,var(--rose) 55%,transparent);
+  transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease,opacity .2s ease;
+  animation:tourPulse 1.9s ease-in-out infinite;
+}
+.tour-spot.on{opacity:1}
+@keyframes tourPulse{
+  0%,100%{box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 20%,transparent),0 0 22px color-mix(in srgb,var(--rose) 45%,transparent)}
+  50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--rose) 11%,transparent),0 0 34px color-mix(in srgb,var(--rose) 62%,transparent)}
+}
+.tour-card.final{
+  left:50% !important;top:50% !important;transform:translate(-50%,-50%);
+  width:min(520px,calc(100vw - 24px));max-height:min(88vh,700px);padding:20px 20px 16px;
+}
+.tour-card.final .tc-top{justify-content:center}
+.tour-final-badge{
+  display:inline-flex;align-items:center;gap:6px;align-self:center;
+  padding:5px 13px;border-radius:999px;background:var(--teal-soft);color:var(--teal-ink);
+  border:1px solid var(--teal);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+}
+.tour-card.final h3{justify-content:center;font-size:21px;margin:10px 0 4px;text-align:center}
+.tour-final-sub{text-align:center;margin-bottom:10px !important}
+.tour-cheats{display:grid;gap:7px;margin:8px 0 10px}
+.tour-cheat{
+  display:flex;gap:9px;align-items:flex-start;padding:8px 10px;border-radius:11px;
+  background:var(--surface2);border:1px solid var(--line);
+}
+.tour-cheat .tch-ico{flex:none;width:24px;height:24px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--caramel);border:1px solid var(--line)}
+.tour-cheat b{display:block;font-size:12.5px;line-height:1.25;color:var(--ink)}
+.tour-cheat span{display:block;font-size:11.5px;line-height:1.4;color:var(--ink3);font-weight:700}
+.tour-final-note{
+  padding:9px 11px;border-radius:11px;background:var(--teal-soft);border:1px solid color-mix(in srgb,var(--teal) 45%,transparent);
+  color:var(--teal-ink);font-size:11.5px;font-weight:800;line-height:1.45;
+}
+.tour-final-actions{display:flex;gap:8px;margin-top:12px;flex:none}
+.tour-final-actions .btn{flex:1;justify-content:center}
+
+.tour-launch{width:100%;justify-content:center;background:linear-gradient(120deg,var(--caramel),var(--rose));color:#fff;border:none}
+.tour-launch:hover{filter:brightness(1.04)}
+.tour-help-cta{
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  margin-bottom:14px;padding:11px 12px;border-radius:14px;
+  background:linear-gradient(120deg,var(--rose-soft),var(--amber-soft));
+  border:1px solid color-mix(in srgb,var(--rose) 40%,var(--line));
+}
+.tour-help-cta .thc-txt{flex:1;min-width:150px}
+.tour-help-cta b{display:block;font-size:13px;color:var(--ink)}
+.tour-help-cta span{display:block;font-size:11.5px;font-weight:700;color:var(--ink3);line-height:1.35}
+.tour-help-cta .btn{flex:none}
+
+@media (max-width:480px){
+  .tour-card{width:calc(100vw - 20px);padding:12px 14px 11px;border-radius:18px;font-size:13px}
+  .tour-card h3{font-size:15px}
+  .tc-sandbox{display:inline-flex;font-size:9.5px}
+  .tour-card.final{padding:16px 14px 14px}
+  .tour-card.final h3{font-size:19px}
+  .tour-help-cta .btn{width:100%}
+}
+@media (prefers-reduced-motion: reduce){
+  .tour-card,.tour-spot{transition:none !important;animation:none !important}
+}

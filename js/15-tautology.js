@@ -208,9 +208,14 @@
     const wordHits = collectRepeats(words, WINDOW_SENTENCES);
     const nameHits = collectRepeats(names, WINDOW_SENTENCES);
     const spans = [];
-    wordHits.marked.forEach(o => spans.push({start: o.start, end: o.end, type: 'word'}));
-    nameHits.marked.forEach(o => spans.push({start: o.start, end: o.end, type: 'name'}));
+    wordHits.marked.forEach(o => spans.push({start: o.start, end: o.end, type: 'word', key: 'w:' + o.key}));
+    nameHits.marked.forEach(o => spans.push({start: o.start, end: o.end, type: 'name', key: 'n:' + o.key}));
     spans.sort((a, b) => a.start - b.start || b.end - a.end);
+    const seenKeys = new Set();
+    for(const span of spans){
+      if(seenKeys.has(span.key)) span.dup = true;
+      else seenKeys.add(span.key);
+    }
     return {
       text: source,
       tokens,
@@ -231,8 +236,10 @@
     for(const span of analysis.spans){
       html += esc(analysis.text.slice(pos, span.start));
       const cls = span.type === 'name' ? 'taut-name' : 'taut-word';
-      const title = span.type === 'name' ? 'Повтор имени — нажмите, чтобы перейти к слову' : 'Повтор слова — нажмите, чтобы перейти к слову';
-      html += `<mark class="taut-hl ${cls}" data-taut-start="${span.start}" data-taut-end="${span.end}" title="${title}">${esc(analysis.text.slice(span.start, span.end))}</mark>`;
+      const title = span.dup
+        ? (span.type === 'name' ? 'Повтор имени — нажмите, чтобы убрать лишнее' : 'Повтор слова — нажмите, чтобы убрать лишнее')
+        : (span.type === 'name' ? 'Имя встречается ещё раз — перейти к нему' : 'Слово встречается ещё раз — перейти к нему');
+      html += `<mark class="taut-hl ${cls}" data-taut-start="${span.start}" data-taut-end="${span.end}"${span.dup ? ' data-taut-dup="1"' : ''} title="${title}">${esc(analysis.text.slice(span.start, span.end))}</mark>`;
       pos = span.end;
     }
     html += esc(analysis.text.slice(pos));
@@ -253,7 +260,7 @@
         ${badge}
         <button class="mini-btn" data-taut-close title="Закрыть" aria-label="Закрыть">${icon('x', 15)}</button>
       </div>
-      ${analysis.count ? '<div class="taut-hint">Нажмите на подсветку, чтобы перейти к слову</div>' : ''}
+      ${analysis.count ? '<div class="taut-hint">Тапните по повтору — лишнее уберётся одним нажатием. Первое упоминание — переход к нему.</div>' : ''}
       <div class="taut-body">${highlightHTML(analysis)}</div>
       <div class="taut-foot">
         ${legend}
@@ -322,6 +329,31 @@
     ta.scrollTop = Math.max(0, before * lineHeight - ta.clientHeight / 3);
   }
 
+  function removeRepeatAt(start, end){
+    const ta = document.getElementById('composer-ta');
+    if(!ta) return;
+    const before = ta.value;
+    if(!(start >= 0 && end <= before.length && end > start)) return;
+    let a = start, b = end;
+    if(before[a - 1] === ' ' && before[b] === ' ') b++;
+    else if(before[b] === ' ') b++;
+    else if(before[a - 1] === ' ') a--;
+    const next = before.slice(0, a) + before.slice(b);
+    if(next === before) return;
+    ta.value = next;
+    ta.dispatchEvent(new Event('input', {bubbles:true}));
+    ta.focus();
+    const pos = Math.min(a, next.length);
+    ta.setSelectionRange(pos, pos);
+    if(typeof updateTautIndicator === 'function') updateTautIndicator();
+    play('success');
+    toast('Повтор убран одним нажатием', {icon:'check', dur:6500, action:{label:'Вернуть', fn:()=>{
+      ta.value = before;
+      ta.dispatchEvent(new Event('input', {bubbles:true}));
+      ta.focus(); play('ui');
+    }}});
+  }
+
   document.addEventListener('click', e => {
     if(e.target.closest('[data-taut-open]')){
       const panel = panelEl();
@@ -338,7 +370,12 @@
     }
     const mark = e.target.closest('[data-taut-start]');
     if(mark){
-      jumpToSpan(Number(mark.dataset.tautStart), Number(mark.dataset.tautEnd));
+      if(mark.dataset.tautDup){
+        e.preventDefault();
+        removeRepeatAt(Number(mark.dataset.tautStart), Number(mark.dataset.tautEnd));
+      } else {
+        jumpToSpan(Number(mark.dataset.tautStart), Number(mark.dataset.tautEnd));
+      }
       return;
     }
     const panel = panelEl();

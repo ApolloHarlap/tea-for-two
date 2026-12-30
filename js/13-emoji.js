@@ -40,7 +40,7 @@ function emojiPanelHTML(){
     <div class="ep-grid ep-sticker-grid" id="ep-sticker-grid"></div>
   </div>`;
   return `<div class="ep-section"><div class="ep-title">Базовые</div><div class="ep-grid">${base}</div></div>` +
-    (xhs ? `<div class="ep-section"><div class="ep-title">Сяохуншу <span class="ep-hint">свои — в assets/emojis-xhs/</span></div><div class="ep-grid">${xhs}</div></div>` : '') +
+    (xhs ? `<div class="ep-section"><div class="ep-title">Сяохуншу <span class="ep-hint">${xhsList().length} смайлов · свои — в assets/emojis-xhs/</span></div><div class="ep-grid">${xhs}</div></div>` : '') +
     stickers;
 }
 
