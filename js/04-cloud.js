@@ -14,9 +14,20 @@ function loadSupabase(){
 }
 
 const rowTopic = t => ({id:t.id, title:t.title, description:t.desc||'', cover:t.cover||'', sort:t.sort??0, created_at:new Date(t.createdAt||Date.now()).toISOString(), status:t.status||'active', closed_at:t.closedAt||null, chapters:t.chapters||[], pins:t.pins||{}, notes:t.notes||[], stage:t.stage||'idea', canon:t.canon||{}});
-const rowMsg = m => ({id:m.id, topic_id:m.topicId, author:m.author, body:m.body||'', image:m.image||'', ts:m.ts, edited_at:m.editedAt||null, reactions:m.reactions||{}, reply_to:m.replyTo||null});
+/* Альбом без новой колонки: первая картинка остаётся в image, остальные — в reactions.__album. */
+const rowMsg = m => {
+  const reactions = Object.assign({}, m.reactions||{});
+  if(Array.isArray(m.images) && m.images.length>1) reactions.__album = m.images.slice(1);
+  return {id:m.id, topic_id:m.topicId, author:m.author, body:m.body||'', image:m.image||'', ts:m.ts, edited_at:m.editedAt||null, reactions, reply_to:m.replyTo||null};
+};
 const fromTopic = r => ({id:r.id, title:r.title, desc:r.description||'', cover:r.cover||'art:tea', sort:r.sort??0, createdAt:Date.parse(r.created_at)||Date.now(), status:r.status||'active', closedAt:r.closed_at||null, chapters:r.chapters||[], pins:r.pins||{}, notes:r.notes||[], stage:r.stage||'idea', canon:r.canon||{}});
-const fromMsg = r => ({id:r.id, topicId:r.topic_id, author:r.author, body:r.body||'', image:r.image||'', ts:Number(r.ts), editedAt:r.edited_at?Number(r.edited_at):null, reactions:r.reactions||{}, replyTo:r.reply_to||null});
+const fromMsg = r => {
+  const reactions = Object.assign({}, r.reactions||{});
+  const extra = Array.isArray(reactions.__album) ? reactions.__album : [];
+  delete reactions.__album;
+  const images = extra.length ? (r.image ? [r.image, ...extra] : extra.slice()).filter(Boolean) : null;
+  return {id:r.id, topicId:r.topic_id, author:r.author, body:r.body||'', image:(images&&images[0])||r.image||'', ...(images?{images}:{}), ts:Number(r.ts), editedAt:r.edited_at?Number(r.edited_at):null, reactions, replyTo:r.reply_to||null};
+};
 function cloudErr(error, ctx=''){
   if(!error) return;
   console.warn('supabase:', error);
@@ -80,7 +91,11 @@ async function cloudProceed(silent=false){
   if(rt.error)throw rt.error; if(rm.error)throw rm.error;
   const cTopics=(rt.data||[]).map(fromTopic).filter(t=>t.id!==WORK_ID), cMsgs=(rm.data||[]).map(fromMsg).filter(m=>m.topicId!==WORK_ID);
   const localVibe=new Map(state.messages.filter(m=>m.vibe!==undefined).map(m=>[m.id,m.vibe]));
-  cMsgs.forEach(m=>{ if(localVibe.has(m.id)) m.vibe=localVibe.get(m.id); });
+  const localImages=new Map(state.messages.filter(m=>Array.isArray(m.images)&&m.images.length).map(m=>[m.id,m.images]));
+  cMsgs.forEach(m=>{
+    if(localVibe.has(m.id)) m.vibe=localVibe.get(m.id);
+    if(localImages.has(m.id)) m.images=localImages.get(m.id);
+  });
   const tMap=new Map(cTopics.map(t=>[t.id,t]));
   state.topics.filter(t=>t.local||t.bot).forEach(t=>tMap.set(t.id,t));
   const pushT=state.topics.filter(t=>!t.local && !t.bot && !tMap.has(t.id)); pushT.forEach(t=>tMap.set(t.id,t));
@@ -296,6 +311,7 @@ async function refreshFromCloud(){
     const le=l.editedAt||l.ts, ce=c.editedAt||c.ts;
     const pick = ce>=le ? c : l;
     if(l.vibe!==undefined && pick.vibe===undefined) pick.vibe=l.vibe;
+    if(Array.isArray(l.images)&&l.images.length && !(Array.isArray(pick.images)&&pick.images.length)) pick.images=l.images;
     mMap.set(c.id, pick);
   });
   state.topics=[...tMap.values()].sort((a,b)=>(a.sort??0)-(b.sort??0));

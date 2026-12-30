@@ -63,8 +63,7 @@ function renderReaderPage(t){
         <div class="kick">Глава ${num}</div><h2>${esc(h.c.title)}</h2><div class="flour">⁂</div></div><section class="chap-block">`;
       open=true; }
     if(!open){ html+='<section class="chap-block">'; open=true; }
-    let fig='';
-    if(m.image) fig=`<figure>${m.image.startsWith('art:')?artHTML(m.image.slice(4)):`<img src="${esc(m.image)}" alt="" loading="lazy" data-action="lightbox" data-src="${esc(m.image)}" data-cap="${esc(t.title)}">`}</figure>`;
+    const fig = msgImages(m).length ? `<figure>${msgImagesHTML(m, t.title)}</figure>` : '';
     html+=`<div class="rp" data-id="${m.id}">${readerParas(m)}${fig}
       <button class="rp-chap" data-action="chap-add" data-id="${m.id}" title="Начать главу здесь">${icon('pilcrow',14)}</button>
       <button class="rp-chap rp-vibe${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${m.id}" title="Атмосфера сцены">${icon('vibe',13)}</button></div>`;

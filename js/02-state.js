@@ -14,7 +14,7 @@ const saveDraft = debounce(()=>{ if(ui.topicId){ prefs.drafts[ui.topicId] = ($('
 const ui = {
   view:'gallery', topicId:null, q:'', mq:'', author:'all', sort:prefs.sort||'manual',
   selectMode:false, selected:new Set(), expanded:new Set(),
-  editingId:null, editDraft:'', attach:null, galleryScroll:0,
+  editingId:null, editDraft:'', attach:null, attachs:[], galleryScroll:0,
   connecting:false, onlineFriends:{}, pasteText:null, quotaWarned:false, replyTo:null,
   reader:false, statusFilter:prefs.statusFilter||'all'
 };
