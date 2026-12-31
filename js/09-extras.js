@@ -1018,7 +1018,7 @@ function rpNodeAt(host,char){
 }
 function readPosNow(){
   const tid=ui.topicId; if(!tid||ui.view!=='thread') return;
-  if(ui.threadEntry || rpLock>Date.now()) return;
+  if(rpLock>Date.now()) return;
   const sel=ui.reader?'.rp[data-id]':'.msg[data-id]';
   let host=null;
   document.querySelectorAll(sel).forEach(el=>{ const r=el.getBoundingClientRect(); if(r.top<=RP_LINE) host=el; });
