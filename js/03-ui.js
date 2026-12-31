@@ -1868,7 +1868,8 @@ function renderDrawer(){
     if(id==='cloud') meta=`<span class="d-section-meta cloud-meta ${cInfo.tone}"><i></i>${esc(cInfo.title)}</span>`;
     if(id==='updates') meta=`<span class="d-section-meta">v${APP_VERSION}</span>`;
     if(id==='nightly') meta=`<span class="d-section-meta">${nightlyCfg().enabled?'вкл':'выкл'}</span>`;
-    head.innerHTML=h4.innerHTML+meta+`<span class="d-section-chev">${icon('chevron',16)}</span>`;
+    const headIcon=h4.querySelector('svg');
+    head.innerHTML=`<span class="d-section-ic">${headIcon?headIcon.outerHTML:''}</span><span class="d-section-title">${esc(h4.textContent.trim())}</span>`+meta+`<span class="d-section-chev">${icon('chevron',16)}</span>`;
     h4.replaceWith(head);
     const body=document.createElement('div');
     body.className='d-section-body'; body.id='sec-'+id; body.hidden=!open;

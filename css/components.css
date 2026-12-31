@@ -280,6 +280,8 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .d-section-head{width:100%;display:flex;align-items:center;gap:8px;padding:7px 0;border:0;background:transparent;text-align:left;cursor:pointer;
   font-family:'Comfortaa';font-size:14px;letter-spacing:.6px;text-transform:uppercase;color:var(--caramel);border-radius:10px}
 .d-section-head:hover{background:var(--surface2)}
+.d-section-ic{display:flex;flex:none}
+.d-section-title{flex:1;min-width:0}
 .d-section-meta{flex:none;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;
   background:var(--surface2);color:var(--ink3);font-family:'Manrope',sans-serif;font-size:11px;font-weight:800;letter-spacing:0;text-transform:none;line-height:1.35}
 .d-section-meta i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}

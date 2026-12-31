@@ -1811,7 +1811,7 @@ async function exportBook(){
 }
 function drawerBackupButtons(){
   const d=$('#drawer'); if(!d) return;
-  const host=d.querySelector('#sec-data .d-section-body')||d.querySelector('.drawer-body')||d;
+  const host=d.querySelector('#sec-data')||d.querySelector('.drawer-body')||d;
   if(!document.getElementById('full-backup-btn')){
     const r1=document.createElement('div'); r1.className='btn-row'; r1.style.marginTop='8px';
     r1.innerHTML='<button class="btn btn-soft btn-sm" id="full-backup-btn">'+icon('download',14)+' Полный бэкап с фото</button>';
@@ -2009,8 +2009,9 @@ document.addEventListener('click',e=>{
 });
 function wdDown(){
   wdStep=Math.min(wdStep+1,WD_STEPS.length-1);
+  const wasDown=cloudDown;
   cloudDown=true; markCloudCheck(false);
-  if(!wdWasDown){
+  if(!wasDown){
     wdWasDown=true;
     if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
     renderOfflineBadge(); renderHeader(); wdStatus();
