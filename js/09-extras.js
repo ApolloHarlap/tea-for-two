@@ -1310,7 +1310,7 @@ function acctReclient(){
   ensureAcctWrap();
   if(cloud.channel&&cloud.client){ try{ cloud.client.removeChannel(cloud.channel); }catch(e){} }
   cloud.client=supabase.createClient(cloud.creds.url,cloud.creds.key);
-  cloud.channel=null; cloud.subscribed=false;
+  cloud.channel=null; cloud.subscribed=false; cloudDown=false;
 }
 function acctMigrate(){
   if(acctActive()) return;
@@ -1811,7 +1811,7 @@ async function exportBook(){
 }
 function drawerBackupButtons(){
   const d=$('#drawer'); if(!d) return;
-  const host=d.querySelector('.d-body')||d;
+  const host=d.querySelector('#sec-data')||d.querySelector('.drawer-body')||d;
   if(!document.getElementById('full-backup-btn')){
     const r1=document.createElement('div'); r1.className='btn-row'; r1.style.marginTop='8px';
     r1.innerHTML='<button class="btn btn-soft btn-sm" id="full-backup-btn">'+icon('download',14)+' Полный бэкап с фото</button>';
@@ -1936,42 +1936,101 @@ sendMessage=async function(){
   return r;
 };
 /* ---------- watchdog: backoff, честный статус, авто-возврат ---------- */
-let cloudDown=false, wdTimer=null, wdProbing=false, wdWasDown=false, wdStep=0;
+let wdTimer=null, wdProbing=false, wdWasDown=false, wdStep=0;
+let cloudCheckBusy=false;
 const WD_STEPS=[5000,10000,20000,40000,60000];
-function wdStatus(){
-  const ss=$('#sync-status'); if(!ss) return;
-  ss.classList.toggle('on', !!cloud.subscribed && !cloudDown);
-  ss.textContent = cloudDown?'Облако недоступно в этой сети · всё локально и в очередь'
-    :(pollMode?'Облако · опрос каждые 5 сек'
-    :(cloud.subscribed?'Облако подключено · realtime работает':'Подключено · устанавливаем связь…'));
+function cloudCheckLabel(){
+  const at=Number(prefs.cloudCheckAt)||0;
+  if(!at) return 'Проверка ещё не выполнялась';
+  const d=new Date(at), n=new Date();
+  const day=d.toDateString()===n.toDateString()?'сегодня':dateShort(at);
+  return `Последняя проверка: ${day}, ${timeHM(at)}`;
 }
+function markCloudCheck(ok){
+  prefs.cloudCheckAt=Date.now(); prefs.cloudCheckOk=!!ok;
+  const now=Date.now();
+  if(!prefs.cloudCheckSavedAt || now-prefs.cloudCheckSavedAt>60000){ prefs.cloudCheckSavedAt=now; LS.set(K.prefs,prefs); }
+}
+function cloudStatusInfo(){
+  const when=cloudCheckLabel();
+  if(cloudDown) return {tone:'error',title:'Ошибка подключения',detail:cloud.client?`${when}. Архив локально, очередь ждёт связи.`:`${when}. Проверьте URL, ключ и сеть.`,canCheck:!!cloud.client&&!cloud.needsLogin};
+  if(!cloud.client){
+    const saved=cloudCfgFromObject(cloud.creds);
+    return {tone:'off',title:'Не подключено',detail:saved?`Ключи сохранены. ${when}.`:`${when}. Данные только в этом браузере.`,canCheck:false};
+  }
+  if(cloud.needsLogin) return {tone:'warn',title:'Нужен вход',detail:`Ключи сохранены, но вход не выполнен. ${when}.`,canCheck:false};
+  if(cloud.subscribed) return {tone:'on',title:'Подключено',detail:`${cloud.userEmail?'Вы вошли как '+cloud.userEmail+'. ':''}${when}.`,canCheck:true};
+  return {tone:'on',title:'Подключено',detail:`Устанавливаем realtime. ${when}.`,canCheck:true};
+}
+function cloudStatusHTML(){
+  const s=cloudStatusInfo();
+  return `<div class="cloud-status ${s.tone}" id="cloud-status-card">
+    <span class="cloud-status-dot"></span>
+    <div class="cloud-status-main"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></div>
+    ${s.canCheck?`<button class="btn btn-soft btn-sm cloud-check-btn" id="cloud-check" ${cloudCheckBusy?'disabled':''}>${icon('refresh',14)} ${cloudCheckBusy?'Проверяю…':'Проверить'}</button>`:''}
+  </div>`;
+}
+function renderCloudStatus(){
+  const el=$('#cloud-status-card'); if(!el) return;
+  const s=cloudStatusInfo();
+  el.className='cloud-status '+s.tone;
+  el.innerHTML=`<span class="cloud-status-dot"></span>
+    <div class="cloud-status-main"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></div>
+    ${s.canCheck?`<button class="btn btn-soft btn-sm cloud-check-btn" id="cloud-check" ${cloudCheckBusy?'disabled':''}>${icon('refresh',14)} ${cloudCheckBusy?'Проверяю…':'Проверить'}</button>`:''}`;
+  const meta=document.querySelector('[data-sec-toggle="cloud"] .d-section-meta');
+  if(meta){ meta.className='d-section-meta cloud-meta '+s.tone; meta.innerHTML='<i></i>'+esc(s.title); }
+}
+async function checkCloudStatus(){
+  if(cloudCheckBusy) return;
+  if(!cloud.client){ toast('Сначала подключите облако',{icon:'cloud'}); return; }
+  if(cloud.needsLogin){ toast('Сначала войдите в облако',{icon:'cloud'}); return; }
+  cloudCheckBusy=true; renderCloudStatus();
+  try{
+    const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000));
+    const r=await Promise.race([cloud.client.from('profiles').select('id').limit(1),timeout]);
+    if(r.error) throw r.error;
+    cloudDown=false; markCloudCheck(true);
+    toast('Облако отвечает — всё на связи',{icon:'cloud'});
+  }catch(e){
+    cloudDown=true; markCloudCheck(false);
+    toast('Облако не отвечает: '+String((e&&e.message)||e).slice(0,80),{icon:'cloud',dur:7000});
+    play('error');
+  }finally{
+    cloudCheckBusy=false;
+    renderCloudStatus(); renderHeader(); renderFooter();
+    if(typeof renderOfflineBadge==='function') renderOfflineBadge();
+  }
+}
+function wdStatus(){ if($('#cloud-status-card')) renderCloudStatus(); }
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('#cloud-check');
+  if(!b) return;
+  e.preventDefault(); checkCloudStatus();
+});
 function wdDown(){
   wdStep=Math.min(wdStep+1,WD_STEPS.length-1);
-  if(!cloudDown){
-    cloudDown=true; wdWasDown=true;
+  const wasDown=cloudDown;
+  cloudDown=true; markCloudCheck(false);
+  if(!wasDown){
+    wdWasDown=true;
     if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
     renderOfflineBadge(); renderHeader(); wdStatus();
     toast('Облако недоступно в этой сети — пишу локально, выгружу само при связи',{icon:'cloud',dur:6000});
-  }
+  } else if($('#cloud-status-card')) renderCloudStatus();
 }
 function wdUp(){
   wdStep=0;
-  if(cloudDown){
-    cloudDown=false;
+  const wasDown=cloudDown;
+  cloudDown=false; markCloudCheck(true);
+  if(wasDown){
     if(pollMode && !pollTimer){ pollTimer=setInterval(pollTick,5000); }
     else if(!cloud.subscribed && !pollMode){ pollMode=true; pollTimer=setInterval(pollTick,5000); renderHeader(); }
     window.dispatchEvent(new Event('online'));
     renderOfflineBadge(); renderHeader(); wdStatus();
     if(wdWasDown){ wdWasDown=false; toast('Связь вернулась — очередь выгружается сама',{icon:'cloud'}); play('success'); }
-  }
+  } else if($('#cloud-status-card')) renderCloudStatus();
 }
 function wdSchedule(){ clearTimeout(wdTimer); wdTimer=setTimeout(wdProbe, cloudDown?WD_STEPS[wdStep]:5000); }
-function wdIsAuthErr(e){
-  if(!e) return false;
-  const s=e.status||e.statusCode||0;
-  const m=String(e.message||e.error_description||'');
-  return s===401||s===403||e.code==='PGRST301'||/invalid api key|jwt|permission denied|row-level security/i.test(m);
-}
 function wdProbe(){
   if(window.__tourActive){ wdSchedule(); return; }
   if(!cloud.client || wdProbing){ wdSchedule(); return; }
@@ -1979,7 +2038,7 @@ function wdProbe(){
   const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('wd timeout')),8000));
   Promise.race([cloud.client.from('profiles').select('id').limit(1), timeout])
     .then(r=>{ if(r.error) throw r.error; wdUp(); })
-    .catch(e=>{ if(wdIsAuthErr(e)) wdDown(); })
+    .catch(()=>{ wdDown(); })
     .finally(()=>{ wdProbing=false; wdSchedule(); });
 }
 wdSchedule();
@@ -2468,6 +2527,7 @@ function saveCloudCfg(cfg, note, opts={}){
   }
   if(cloud.client && opts.force && typeof disconnectCloud==='function') disconnectCloud();
   window.__teaCfgPending=null;
+  cloudDown=false;
   cloud.creds={url:cfg.url,key:cfg.key};
   LS.set(K.cloud,cloud.creds);
   const u=$('#sb-url'), k=$('#sb-key');
@@ -2497,6 +2557,7 @@ function clearCloudCfg(){
       if(cloud.client && typeof cloudLogout==='function') await cloudLogout();
       else if(cloud.client && typeof disconnectCloud==='function') disconnectCloud();
       window.__teaCfgPending=null;
+      cloudDown=false;
       cloud.creds={url:'',key:''};
       LS.del(K.cloud);
       const u=$('#sb-url'), k=$('#sb-key');

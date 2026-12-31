@@ -10,6 +10,7 @@ if(!prefs.drafts) prefs.drafts={};
 if(!prefs.authorByTopic) prefs.authorByTopic={};
 if(!prefs.sort) prefs.sort='manual';
 if(!prefs.readPos) prefs.readPos={};
+if(!prefs.drawerSections) prefs.drawerSections={};
 let draftTimer = 0, pendingDraft = null;
 function commitDraft(){
   if(!pendingDraft) return;
@@ -43,6 +44,7 @@ const ui = {
   reader:false, statusFilter:prefs.statusFilter||'all'
 };
 let cloud = { client:null, channel:null, subscribed:false, creds:LS.get(K.cloud, CLOUD_DEFAULTS) };
+let cloudDown = false;
 
 function persist(){
   let migratedPublic = 0;

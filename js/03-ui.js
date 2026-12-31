@@ -1727,8 +1727,35 @@ do $$ begin
   if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='messages') then alter publication supabase_realtime add table public.messages; end if;
 end $$;`;
 
-function openDrawer(){ renderDrawer(); $('#drawer').classList.add('show'); $('#drawer-scrim').classList.add('show'); }
-function closeDrawer(){ $('#drawer').classList.remove('show'); $('#drawer-scrim').classList.remove('show'); }
+function syncDrawerViewport(){
+  const d=$('#drawer'); if(!d) return;
+  const vv=window.visualViewport;
+  d.style.height = (vv && d.classList.contains('show')) ? Math.round(vv.height)+'px' : '';
+}
+function openDrawer(){ renderDrawer(); $('#drawer').classList.add('show'); $('#drawer-scrim').classList.add('show'); syncDrawerViewport(); }
+function closeDrawer(){ $('#drawer').classList.remove('show'); $('#drawer-scrim').classList.remove('show'); syncDrawerViewport(); }
+if(window.visualViewport){
+  window.visualViewport.addEventListener('resize', syncDrawerViewport);
+  window.visualViewport.addEventListener('scroll', syncDrawerViewport);
+}
+
+const DRAWER_SECTION_DEFAULTS = {pair:true, look:true, cloud:true, updates:true, nightly:false, data:false};
+function drawerSectionOpen(id){
+  const v = prefs.drawerSections && prefs.drawerSections[id];
+  return typeof v === 'boolean' ? v : !!DRAWER_SECTION_DEFAULTS[id];
+}
+function toggleDrawerSection(id, btn){
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  prefs.drawerSections[id] = open;
+  LS.set(K.prefs, prefs);
+  btn.setAttribute('aria-expanded', String(open));
+  const body = document.getElementById('sec-'+id);
+  if(body) body.hidden = !open;
+  if(id === 'cloud'){
+    const actions = $('#drawer-actions');
+    if(actions) actions.hidden = !open || !!cloud.client;
+  }
+}
 
 function renderDrawer(){
   const d = $('#drawer');
@@ -1737,6 +1764,7 @@ function renderDrawer(){
   const pct = Math.min(100, size/(5*1024*1024)*100);
   const night = state.settings.theme==='night';
   const creds = cloud.creds||{url:'',key:''};
+  const cInfo = typeof cloudStatusInfo==='function' ? cloudStatusInfo() : {tone:'off', title:'Не подключено'};
   d.innerHTML = `
     <div class="drawer-head">${LOGO}<h3>Настройки</h3><button class="icon-btn" id="dr-close">${icon('x',18)}</button></div>
     <div class="drawer-body thin-scroll">
@@ -1755,8 +1783,8 @@ function renderDrawer(){
         </div>
         <div class="switch-row" style="margin-top:12px"><span>Звуки событий</span><button class="switch ${state.settings.sound?'on':''}" id="sound-sw" role="switch" aria-checked="${state.settings.sound}"></button></div>
       </div>
-      <div class="d-section"><h4>${icon('cloud',15)} Синхронизация · Supabase</h4>
-        <div class="sync-status ${cloud.subscribed?'on':''}" id="sync-status">${cloud.client?(cloud.needsLogin?'Облако настроено · нужен вход':(cloud.subscribed?'Облако подключено · realtime работает':'Подключено · устанавливаем связь…')):'Локальный режим'}</div>
+      <div class="d-section"><h4>${icon('cloud',15)} Облако</h4>
+        ${typeof cloudStatusHTML==='function'?cloudStatusHTML():''}
         ${cloud.client && cloud.needsLogin ? `
           <div class="d-note warn" style="margin-bottom:10px">Облако настроено, но вход не выполнен — записи пока только в этом браузере.</div>
           <button class="btn btn-primary" id="sync-login" style="width:100%">${icon('lock',16)} Войти в облако</button>
@@ -1783,16 +1811,11 @@ function renderDrawer(){
               <button class="btn btn-soft btn-sm" id="sb-key-toggle" style="flex:none;height:46px;padding:0 12px" title="Показать ключ" aria-label="Показать ключ">${icon('eye',16)}</button>
             </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-            <button class="btn btn-soft btn-sm" id="sb-save">${icon('check',14)} Сохранить конфиг</button>
-            ${creds.url&&creds.key?`<button class="btn btn-danger btn-sm" id="sb-clear">${icon('trash',14)} Очистить конфиг</button>`:''}
-          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
             <button class="btn btn-soft btn-sm" id="sb-import">${icon('upload',14)} Импорт конфига</button>
             <button class="btn btn-soft btn-sm" id="sb-link">${icon('copy',14)} Ссылка-конфиг</button>
           </div>
-          <button class="btn btn-primary" id="sync-on" style="width:100%">${icon('cloud',16)} Подключить облако</button>
-          <div class="d-note">«Сохранить конфиг» запоминает ключи в этом браузере без подключения. Ссылка-конфиг содержит anon-ключ — отправляйте её только своему человеку.</div>
+          <div class="d-note">Кнопки «Сохранить» и «Подключить» — внизу экрана. «Сохранить» запоминает ключи в этом браузере без подключения. Ссылка-конфиг содержит anon-ключ — отправляйте её только своему человеку.</div>
           <div style="display:flex;align-items:center;gap:8px;margin-top:14px"><b style="font-size:13px;color:var(--ink2)">SQL-скрипт</b><span style="flex:1"></span><button class="btn btn-soft btn-sm" id="copy-sql">${icon('copy',14)} Скопировать</button></div>
           <pre class="sql thin-scroll">${esc(SQL)}</pre>
           <div class="d-note">Ключ anon публичный по замыслу Supabase, но таблицы и фото закрыты входа по e-mail из списка. Делитесь ссылкой и ключом только вдвоём.</div>`}
@@ -1809,7 +1832,7 @@ function renderDrawer(){
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-primary btn-sm" id="nb-now">${icon('download',14)} Копия сейчас</button><button class="btn btn-soft btn-sm" id="nb-export">${icon('download',14)} Скачать .json</button></div>
         <div id="nb-list" style="margin-top:12px"></div>
       </div>
-      <div class="d-section"><h4>${icon('download',15)} Данные</h4>
+      <div class="d-section"><h4>${icon('download',15)} Экспорт</h4>
         <div style="font-size:13px;font-weight:700;color:var(--ink2)">Занято в браузере: ${(size/1024).toFixed(0)} КБ из ~5 МБ</div>
         <div class="usage"><i style="width:${pct}%"></i></div>
         <div style="display:grid;gap:8px;margin-top:12px">
@@ -1823,7 +1846,37 @@ function renderDrawer(){
         <div class="d-note">Экспорт — ваша страховка: файл открывается любым текстовым редактором и импортируется обратно без потерь.</div>
       </div>
       <p style="font-size:12px;color:var(--ink3);font-weight:700;text-align:center">сделано с 🫖 для двоих · v1.0 · сборка ${APP_VERSION}</p>
+    </div>
+    <div class="drawer-actions" id="drawer-actions" ${drawerSectionOpen('cloud')&&!cloud.client?'':'hidden'}>
+      <div class="drawer-actions-row">
+        <button class="btn btn-soft" id="sb-save">${icon('check',15)} Сохранить</button>
+        <button class="btn btn-primary" id="sync-on">${icon('cloud',16)} Подключить</button>
+      </div>
+      ${creds.url&&creds.key?`<button class="btn btn-soft btn-sm drawer-clear" id="sb-clear">${icon('trash',14)} Очистить конфиг</button>`:''}
     </div>`;
+  const secIds=['pair','look','cloud','updates','nightly','data'];
+  d.querySelectorAll('.drawer-body > .d-section').forEach((sec,i)=>{
+    const id=secIds[i], h4=sec.querySelector('h4'); if(!h4) return;
+    sec.dataset.sec=id;
+    const open=drawerSectionOpen(id);
+    const head=document.createElement('button');
+    head.type='button'; head.className='d-section-head';
+    head.setAttribute('data-sec-toggle',id);
+    head.setAttribute('aria-expanded',String(open));
+    head.setAttribute('aria-controls','sec-'+id);
+    let meta='';
+    if(id==='cloud') meta=`<span class="d-section-meta cloud-meta ${cInfo.tone}"><i></i>${esc(cInfo.title)}</span>`;
+    if(id==='updates') meta=`<span class="d-section-meta">v${APP_VERSION}</span>`;
+    if(id==='nightly') meta=`<span class="d-section-meta">${nightlyCfg().enabled?'вкл':'выкл'}</span>`;
+    const headIcon=h4.querySelector('svg');
+    head.innerHTML=`<span class="d-section-ic">${headIcon?headIcon.outerHTML:''}</span><span class="d-section-title">${esc(h4.textContent.trim())}</span>`+meta+`<span class="d-section-chev">${icon('chevron',16)}</span>`;
+    h4.replaceWith(head);
+    const body=document.createElement('div');
+    body.className='d-section-body'; body.id='sec-'+id; body.hidden=!open;
+    while(head.nextSibling) body.appendChild(head.nextSibling);
+    sec.appendChild(body);
+    head.addEventListener('click',()=>toggleDrawerSection(id,head));
+  });
   d.querySelector('.drawer-body').scrollTop = scroll;
   $('#dr-close').addEventListener('click', closeDrawer);
   d.querySelectorAll('[data-prof]').forEach(inp=>inp.addEventListener('input', debounce(()=>{

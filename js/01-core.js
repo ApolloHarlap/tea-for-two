@@ -18,7 +18,7 @@ const LS = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
 const K = { data:'tea4two.archive', id:'tea4two.identity', prefs:'tea4two.prefs', cloud:'tea4two.cloud', device:'tea4two.device' };
-const APP_VERSION = '40';
+const APP_VERSION = '41';
 const timeHM = ts => new Date(ts).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const dateShort = ts => new Date(ts).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
 function dayLabel(ts){
@@ -69,6 +69,7 @@ const IC = {
   spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>',
   up:'<path d="M12 19V5M5 12l7-7 7 7"/>',
   down:'<path d="M12 5v14M5 12l7 7 7-7"/>',
+  chevron:'<path d="M6 9l6 6 6-6"/>',
   chat:'<path d="M21 12a8 8 0 01-8 8H4l2.4-2.9A8 8 0 1121 12z"/>',
   refresh:'<path d="M21 12a9 9 0 11-2.6-6.4M21 3v6h-6"/>',
   reply:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 016 6v5"/>',

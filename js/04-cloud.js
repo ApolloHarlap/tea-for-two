@@ -54,6 +54,7 @@ function dbUpsertProfiles(){
 async function connectCloud(url, key, silent=false){
   if(ui.connecting) return;
   ui.connecting = true;
+  cloudDown = false;
   const btn=$('#sync-on'); if(btn){btn.disabled=true;btn.innerHTML=icon('refresh',16)+' Подключаю…';}
   try{
     if(cloud.channel&&cloud.client){try{cloud.client.removeChannel(cloud.channel);}catch(e){}}
@@ -61,10 +62,16 @@ async function connectCloud(url, key, silent=false){
     cloud.client=window.supabase.createClient(url,key);
     cloud.creds={url,key}; LS.set(K.cloud,cloud.creds);
     const {data:{session}}=await cloud.client.auth.getSession();
-    if(!session){ cloud.needsLogin=true; renderHeader(); renderFooter(); if($('#drawer').classList.contains('show'))renderDrawer(); authModal(); return; }
+    if(!session){
+      cloud.needsLogin=true;
+      if(typeof markCloudCheck==='function') markCloudCheck(true);
+      renderHeader(); renderFooter(); if($('#drawer').classList.contains('show'))renderDrawer(); authModal(); return;
+    }
     await cloudProceed(silent);
 }catch(e){
   cloud.client=null;
+  cloudDown=true;
+  if(typeof markCloudCheck==='function') markCloudCheck(false);
   let msg='Не удалось подключиться.';
   const em=String(e.message||'');
   if(/relation|42P01/i.test(em)) msg='Таблицы не найдены — выполните SQL-скрипт в настройках.';
@@ -87,6 +94,8 @@ async function cloudProceed(silent=false){
   if(test.error)throw test.error;
   const {data:{session}}=await client.auth.getSession();
   cloud.userEmail=(session&&session.user&&session.user.email)||''; cloud.needsLogin=false;
+  cloudDown=false;
+  if(typeof markCloudCheck==='function') markCloudCheck(true);
   const [rt,rm,rp]=await Promise.all([client.from('topics').select('*').order('sort'),client.from('messages').select('*').order('ts'),client.from('profiles').select('*')]);
   if(rt.error)throw rt.error; if(rm.error)throw rm.error;
   const cTopics=(rt.data||[]).map(fromTopic).filter(t=>t.id!==WORK_ID), cMsgs=(rm.data||[]).map(fromMsg).filter(m=>m.topicId!==WORK_ID);
@@ -130,7 +139,13 @@ function authModal(){
     const {error}=await cloud.client.auth.signInWithPassword({email:em,password:pw});
     if(error){err.style.display='';err.textContent=/confirm/i.test(error.message)?'Email не подтверждён — выключи Confirm email в Supabase или подтверди адрес.':'Неверный email или пароль.';b.disabled=false;b.innerHTML=icon('lock',15)+' Войти';play('error');return;}
     closeModal();
-    try{await cloudProceed(false);}catch(e){toast(prErr(e),{icon:'cloud',dur:7000});}
+    try{await cloudProceed(false);}
+    catch(e){
+      cloudDown=true;
+      if(typeof markCloudCheck==='function') markCloudCheck(false);
+      toast(prErr(e),{icon:'cloud',dur:7000});
+      if($('#drawer').classList.contains('show')) renderDrawer();
+    }
   });
   setTimeout(()=>$('#au-email').focus(),60);
 }
@@ -355,6 +370,8 @@ function disconnectCloud(){
   if(pollTimer){ clearInterval(pollTimer); pollTimer=null; pollMode=false; }
   if(cloud.channel && cloud.client){ try{ cloud.client.removeChannel(cloud.channel); }catch(e){} }
   cloud = {client:null, channel:null, subscribed:false, creds:null, needsLogin:false, userEmail:''};
+  cloudDown=false;
+  if(typeof cloudCheckBusy!=='undefined') cloudCheckBusy=false;
   LS.del(K.cloud);
   ui.onlineFriends = {};
   renderHeader(); renderFooter(); renderDrawer(); renderFriendPresence();
