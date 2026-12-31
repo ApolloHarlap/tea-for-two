@@ -37,7 +37,7 @@ function reopenTopic(id){
   if(ui.view==='thread'&&ui.topicId===id){ ui.reader=false; renderThread(true); } else renderGrid();
   play('ui'); toast('Диалог снова в работе — можно писать',{icon:'unlock'});
 }
-function toggleReader(){ ui.reader=!ui.reader; renderThread(!ui.reader); play('ui'); }
+function toggleReader(){ if(typeof cancelThreadEntry==='function') cancelThreadEntry(); ui.reader=!ui.reader; renderThread(!ui.reader); play('ui'); }
 function readerSize(d){
   prefs.readerSize=Math.min(24,Math.max(15,(prefs.readerSize||18)+d)); LS.set(K.prefs,prefs);
   const r=$('#reader'); if(r)r.style.setProperty('--rs',prefs.readerSize+'px');

@@ -257,7 +257,7 @@ function renderGrid(){
   } else if(!state.topics.length){
     html = `<div class="empty" style="grid-column:1/-1">${artHTML('tea')}<h3>Пока ни одной темы</h3><p>Создайте первую фото-карточку — и под ней начнётся ваша переписка на двоих. Или верните демо-архив, чтобы посмотреть, как всё устроено.</p><div class="row"><button class="btn btn-primary" data-action="new-topic">${icon('plus',16)} Создать первую тему</button><button class="btn btn-soft" data-action="empty-reseed">${icon('spark',16)} Вернуть демо-архив</button></div></div>`;
   } else if(!arr.length && ui.statusFilter==='idea'){
-    html = `<div class="empty" style="grid-column:1/-1"><h3>Идей пока нет</h3><p>Здесь появятся темы на доске идей — пока в них нет сообщений. Создайте тему без галочки «Сразу к тексту».</p><div class="row"><button class="btn btn-primary" data-action="new-topic">${icon('plus',16)} Новая тема</button></div></div>`;
+    html = `<div class="empty" style="grid-column:1/-1"><h3>Идей пока нет</h3><p>Здесь появятся темы на доске идей — пока в них нет сообщений. Создайте тему без галочки «Открывать с начала».</p><div class="row"><button class="btn btn-primary" data-action="new-topic">${icon('plus',16)} Новая тема</button></div></div>`;
   } else {
     html += `<button class="card card-new" style="--i:${arr.length}" data-action="new-topic"><span class="plus">${icon('plus',26)}</span>Новая фото-тема<span style="font-size:12.5px;font-weight:700;color:var(--ink3)">картинка + название + ваша история</span></button>`;
   }
@@ -265,6 +265,77 @@ function renderGrid(){
 }
 
 /* ---------- ТРЕД ---------- */
+/* Флаг режима чтения живёт в canon: он уже синхронизируется облаком без миграции схемы. */
+function topicOpenAtStart(t){ return !!(t && t.canon && t.canon.openAtStart); }
+function setTopicOpenAtStart(t,on){
+  t.canon = t.canon && typeof t.canon==='object' ? t.canon : {};
+  if(on) t.canon.openAtStart = true; else delete t.canon.openAtStart;
+}
+function cancelThreadEntry(){
+  const e = ui.threadEntry; if(!e) return;
+  e.cancelled = true;
+  if(e.cleanup) e.cleanup();
+  ui.threadEntry = null;
+}
+/* При открытии темы прокрутка должна стоять на месте сразу, несмотря на html{scroll-behavior:smooth}. */
+function scrollPageInstant(top){
+  const html=document.documentElement, prev=html.style.scrollBehavior;
+  html.style.scrollBehavior='auto';
+  void html.offsetHeight;
+  window.scrollTo(0,top);
+  html.style.scrollBehavior=prev;
+}
+function scrollElInstant(el, block){
+  if(!el) return;
+  const html=document.documentElement, prev=html.style.scrollBehavior;
+  html.style.scrollBehavior='auto';
+  void html.offsetHeight;
+  el.scrollIntoView({block:block||'start',behavior:'auto'});
+  html.style.scrollBehavior=prev;
+}
+function scrollThreadToEntry(entry){
+  if(!entry || entry.cancelled || ui.view!=='thread' || ui.topicId!==entry.topicId) return;
+  if(entry.mode==='top'){ scrollPageInstant(0); return; }
+  if(entry.mode==='unread' && entry.msgId){
+    const el = document.querySelector((ui.reader?'.rp[data-id="':'.msg[data-id="')+entry.msgId+'"]');
+    if(el){
+      const hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh'))||0;
+      scrollPageInstant(Math.max(0,window.scrollY+el.getBoundingClientRect().top-hh-28));
+      return;
+    }
+  }
+  if(ui.reader){ scrollPageInstant(document.body.scrollHeight); return; }
+  const list=$('#msg-list');
+  syncComposerGap();
+  const last=list&&list.lastElementChild;
+  if(last) scrollElInstant(last,'end');
+  else scrollPageInstant(document.body.scrollHeight);
+}
+function pinThreadEntry(entry){
+  if(!entry || entry.cancelled) return;
+  const pin = ()=>{ if(!entry.cancelled) scrollThreadToEntry(entry); };
+  requestAnimationFrame(()=>{ pin(); requestAnimationFrame(pin); });
+  const host = document.querySelector(ui.reader?'#reader':'#msg-list');
+  let ro = null;
+  if(host && typeof ResizeObserver==='function'){
+    ro = new ResizeObserver(pin); ro.observe(host);
+  }
+  document.querySelectorAll(ui.reader?'#reader img':'#msg-list img').forEach(im=>{
+    if(!im.complete) im.addEventListener('load',pin,{once:true});
+  });
+  const cancel = ()=>cancelThreadEntry();
+  window.addEventListener('wheel',cancel,{passive:true});
+  window.addEventListener('touchmove',cancel,{passive:true});
+  const finish = ()=>{
+    if(ui.threadEntry===entry) ui.threadEntry=null;
+    entry.cancelled = true;
+    if(ro) ro.disconnect();
+    window.removeEventListener('wheel',cancel);
+    window.removeEventListener('touchmove',cancel);
+  };
+  const timer = setTimeout(finish,15000);
+  entry.cleanup = ()=>{ clearTimeout(timer); if(ro) ro.disconnect(); window.removeEventListener('wheel',cancel); window.removeEventListener('touchmove',cancel); };
+}
 function openTopic(id, opts={}){
   const t = topicById(id); if(!t) return;
   flushDraft();
@@ -275,15 +346,25 @@ function openTopic(id, opts={}){
   ui.mq = ''; ui.selectMode = false; ui.selected.clear(); ui.editingId = null; ui.attach = null; ui.attachs = []; ui.pasteText = null; ui.replyTo = null;
   ui.reader = t.status==='archived';
   ui.author = t.bot ? 'all' : (prefs.authorByTopic[id] || 'all');
+  if(opts._entry && opts._entry.mode==='unread') ui.author='all';
+  if(typeof cancelThreadEndPin==='function') cancelThreadEndPin();
+  if(opts._entry){
+    cancelThreadEntry();
+    ui.threadEntry = Object.assign({topicId:id,cancelled:false}, opts._entry);
+  } else if(ui.threadEntry && ui.threadEntry.topicId!==id){
+    cancelThreadEntry();
+  }
   if(!opts.thread && isIdeaTopic(t) && t.status!=='archived' && typeof openIdeaBoard==='function'){
+    cancelThreadEntry();
     ui.view='board';
     openIdeaBoard();
   } else {
-    renderThread(true);
+    renderThread(!opts._entry);
   }
 }
 function goGallery(){
   flushDraft();
+  if(typeof cancelThreadEntry==='function') cancelThreadEntry();
   readerCleanup();
   ui.view = 'gallery';
   if(window.teaSyncRoute) window.teaSyncRoute({tea:'gallery'}, location.pathname+location.search);
@@ -294,9 +375,11 @@ function goGallery(){
 function renderThread(scrollBottom=false){
   const t = topicById(ui.topicId);
   if(!t){ goGallery(); return; }
+  if(scrollBottom && ui.threadEntry) cancelThreadEntry();
+  const entry = ui.threadEntry && ui.threadEntry.topicId===t.id ? ui.threadEntry : null;
   if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   readerCleanup();
-  if(ui.reader){ renderReaderPage(t); return; }
+  if(ui.reader){ renderReaderPage(t); if(entry) pinThreadEntry(entry); return; }
   const mm = topicMsgs(t.id);
   const chars = mm.reduce((s,m)=>s+(m.body||'').length,0);
   const created = t.createdAt ? new Date(t.createdAt).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}) : '—';
@@ -341,10 +424,11 @@ function renderThread(scrollBottom=false){
         <div class="idea-banner">${icon('edit',16)} Этап идеи — прежде чем писать, набросайте план на доске. <button data-action="notes-open">Открыть доску</button> · когда сюжет готов — «Этап» в меню темы.</div>`);
     }
   }
-  renderChips(); renderList(scrollBottom); renderComposer(); renderFriendPresence();
+  renderChips(); renderList(entry ? false : scrollBottom); renderComposer(); renderFriendPresence();
   mountJumpNav();
   watchComposer();
-  if(scrollBottom) requestAnimationFrame(()=>scrollToEnd(false));
+  if(entry) pinThreadEntry(entry);
+  else if(scrollBottom) requestAnimationFrame(()=>scrollToEnd(false));
 }
 function renderChips(){
   const el = $('#feed-chips'); if(!el) return;
@@ -559,7 +643,7 @@ function syncComposerGap(){
   const prev = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--composer-h')) || 0;
   const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 12;
   document.documentElement.style.setProperty('--composer-h', h + 'px');
-  if(h !== prev && atBottom && isMobileLayout() && ui.view==='thread'){
+  if(h !== prev && atBottom && isMobileLayout() && ui.view==='thread' && !ui.threadEntry){
     if(h > prev) window.scrollBy(0, h - prev);
     cancelAnimationFrame(composerScrollRAF);
     composerScrollRAF = requestAnimationFrame(()=>{
@@ -610,6 +694,7 @@ function renderReplyBar(){
     <button class="mini-btn" data-action="reply-cancel" title="Отменить ответ">${icon('x',15)}</button></div>`;
 }
 function jumpToMsg(id){
+  if(typeof cancelThreadEntry==='function') cancelThreadEntry();
   let el=document.querySelector(`.msg[data-id="${esc(id)}"]`);
   if(!el){ ui.mq=''; ui.author='all'; const s=$('#msg-search'); if(s)s.value=''; renderList();
     el=document.querySelector(`.msg[data-id="${esc(id)}"]`); }
@@ -927,7 +1012,8 @@ function topicModal(existing){
     <div class="dlg-body thin-scroll">
       <div class="field"><label>Название</label><input class="input" id="tm-title" maxlength="120" placeholder="Например: «Наша крыша на Васильевском»" value="${t?esc(t.title):''}"></div>
       <div class="field"><label>Описание сюжета</label><textarea class="textarea" id="tm-desc" rows="2" maxlength="400" placeholder="О чём эта переписка…">${t?esc(t.desc):''}</textarea></div>
-      <label class="check-row"><input type="checkbox" id="tm-skip" ${t&&t.stage==='fic'?'checked':''}> Сразу к тексту (пропустить доску идей)</label>
+      <label class="check-row"><input type="checkbox" id="tm-skip" ${t&&topicOpenAtStart(t)?'checked':''}> Открывать с начала (режим чтения)</label>
+      <div class="d-note">Для новой темы галочка сразу открывает переписку; для существующей — только включает чтение с первого сообщения.</div>
       <div class="field"><label>Обложка</label>
         <div class="cover-preview" id="tm-preview">${coverHTML(cover)}</div>
         <div class="cover-tabs">
@@ -980,14 +1066,17 @@ function topicModal(existing){
     const title = $('#tm-title').value.trim();
     if(!title){ const i = $('#tm-title'); i.classList.add('err'); i.focus(); setTimeout(()=>i.classList.remove('err'),400); play('error'); return; }
     const desc = $('#tm-desc').value.trim();
+    const atStart = !!($('#tm-skip') && $('#tm-skip').checked);
     if(t){
       t.title = title; t.desc = desc; t.cover = cover;
+      setTopicOpenAtStart(t, atStart);
+      if(atStart && t.stage==='idea') t.stage='fic';
       persist(); dbUpdateTopic(t); closeModal(); play('success');
       if(ui.view==='thread' && ui.topicId===t.id) renderThread(); else renderGrid();
       toast('Тема обновлена',{icon:'check'});
     } else {
-      const skip = $('#tm-skip') && $('#tm-skip').checked;
-      const nt = { id:uuid(), title, desc, cover, sort:(state.topics.reduce((m,x)=>Math.max(m,x.sort??0),-1)+1), createdAt:Date.now(), stage:skip?'fic':'idea', notes:[] };
+      const skip = atStart;
+      const nt = { id:uuid(), title, desc, cover, sort:(state.topics.reduce((m,x)=>Math.max(m,x.sort??0),-1)+1), createdAt:Date.now(), stage:skip?'fic':'idea', canon:skip?{openAtStart:true}:{}, notes:[] };
       state.topics.push(nt); persist(); dbInsertTopic(nt);
       closeModal(); play('success');
       if(skip){

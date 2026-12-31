@@ -41,6 +41,10 @@ function markTopicRead(id){
   prefs.lastRead[id]= mm.length?mm[mm.length-1].ts:Date.now();
   LS.set(K.prefs,prefs);
 }
+function firstUnreadMessage(id){
+  const since=Number(prefs.lastRead&&prefs.lastRead[id])||0;
+  return topicMsgs(id).find(m=>m.author!==identity && m.ts>since)||null;
+}
 function totalUnread(){ return state.topics.reduce((s,t)=>s+unreadCount(t.id),0); }
 function decorateUnread(){
   document.querySelectorAll('#topic-grid .card[data-id]').forEach(card=>{
@@ -58,7 +62,14 @@ function decorateUnread(){
 const _renderGridBase=renderGrid;
 renderGrid=function(){ _renderGridBase(); decorateUnread(); };
 const _openTopicBase=openTopic;
-openTopic=function(id,opts){ readPosNow(); markTopicRead(id); _openTopicBase(id,opts); };
+openTopic=function(id,opts){
+  readPosNow();
+  const first=firstUnreadMessage(id);
+  markTopicRead(id);
+  const t=topicById(id);
+  const entry = topicOpenAtStart(t) ? {mode:'top'} : first ? {mode:'unread',msgId:first.id} : {mode:'bottom'};
+  _openTopicBase(id, Object.assign({},opts,{_entry:entry}));
+};
 const _goGalleryBase=goGallery;
 goGallery=function(){ readPosNow(); if(ui.topicId) markTopicRead(ui.topicId); _goGalleryBase(); };
 
@@ -1007,7 +1018,7 @@ function rpNodeAt(host,char){
 }
 function readPosNow(){
   const tid=ui.topicId; if(!tid||ui.view!=='thread') return;
-  if(rpLock>Date.now()) return;
+  if(ui.threadEntry || rpLock>Date.now()) return;
   const sel=ui.reader?'.rp[data-id]':'.msg[data-id]';
   let host=null;
   document.querySelectorAll(sel).forEach(el=>{ const r=el.getBoundingClientRect(); if(r.top<=RP_LINE) host=el; });
@@ -1025,6 +1036,7 @@ const readPosSave=debounce(()=>{ if(rpLock>Date.now()) return; readPosNow(); },4
 window.addEventListener('scroll',readPosSave,{passive:true});
 function readPosRestore(t){
   if(!t) return false;
+  if(ui.threadEntry && ui.threadEntry.topicId===t.id) return false;
   const rp=prefs.readPos[t.id]; if(!rp||!rp.msg) return false;
   rpLock=Date.now()+1200;
   const apply=()=>{
