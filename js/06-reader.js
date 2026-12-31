@@ -20,7 +20,7 @@ function renderStatusChips(){
     : f==='active' ? real.filter(t=>(t.status||'active')==='active' && !isIdeaTopic(t)).length
     : real.filter(t=>(t.status||'active')===f).length;
   el.innerHTML=[['all','Все'],['idea','Идеи'],['active','В работе'],['archived','Архив']].map(([f,l])=>
-    `<button class="chip ${ui.statusFilter===f?'active':''}" data-action="status-filter" data-f="${f}">${l}<span class="n">${cnt(f)}</span></button>`).join('')
+    `<button class="chip ${ui.statusFilter===f?'active':''}" data-action="status-filter" data-f="${esc(f)}">${l}<span class="n">${cnt(f)}</span></button>`).join('')
     + `<button class="chip work-chip ${(ui.view==='thread'&&ui.topicId===WORK_ID)?'active':''}" data-action="open-work" title="Чат с программой: стикеры и подсказки">${icon('spark',13)} Рабочее</button>`;
 }
 function closeTopic(id){
@@ -58,15 +58,15 @@ function renderReaderPage(t){
     const h=headAt(i);
     if(h){ if(open)html+='</section>'; num++;
       html+=`<div class="chap-head" id="ch-${h.c.id}"><div class="ch-acts">
-        <button class="mini-btn" data-action="chap-edit" data-id="${h.c.id}" title="Переименовать">${icon('edit',14)}</button>
-        <button class="mini-btn danger" data-action="chap-del" data-id="${h.c.id}" title="Убрать главу">${icon('x',14)}</button></div>
+        <button class="mini-btn" data-action="chap-edit" data-id="${esc(h.c.id)}" title="Переименовать">${icon('edit',14)}</button>
+        <button class="mini-btn danger" data-action="chap-del" data-id="${esc(h.c.id)}" title="Убрать главу">${icon('x',14)}</button></div>
         <div class="kick">Глава ${num}</div><h2>${esc(h.c.title)}</h2><div class="flour">⁂</div></div><section class="chap-block">`;
       open=true; }
     if(!open){ html+='<section class="chap-block">'; open=true; }
     const fig = msgImages(m).length ? `<figure>${msgImagesHTML(m, t.title)}</figure>` : '';
-    html+=`<div class="rp" data-id="${m.id}">${readerParas(m)}${fig}
-      <button class="rp-chap" data-action="chap-add" data-id="${m.id}" title="Начать главу здесь">${icon('pilcrow',14)}</button>
-      <button class="rp-chap rp-vibe${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${m.id}" title="Атмосфера сцены">${icon('vibe',13)}</button></div>`;
+    html+=`<div class="rp" data-id="${esc(m.id)}">${readerParas(m)}${fig}
+      <button class="rp-chap" data-action="chap-add" data-id="${esc(m.id)}" title="Начать главу здесь">${icon('pilcrow',14)}</button>
+      <button class="rp-chap rp-vibe${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${esc(m.id)}" title="Атмосфера сцены">${icon('vibe',13)}</button></div>`;
   });
   if(open)html+='</section>';
   $('#main').innerHTML=`
@@ -79,14 +79,14 @@ function renderReaderPage(t){
       <button class="icon-btn" data-action="toc-toggle" title="Оглавление">${icon('toc',18)}</button>
       <button class="btn btn-soft btn-sm" data-action="chap-ai">${icon('spark',14)} ИИ: главы</button>
       <button class="btn btn-soft btn-sm" data-action="toggle-reader">${icon('chat',14)} В переписку</button>
-      ${arch?`<button class="btn btn-primary btn-sm" data-action="reopen-topic" data-id="${t.id}">${icon('unlock',14)} Переоткрыть</button>`
-            :`<button class="btn btn-primary btn-sm" data-action="close-topic" data-id="${t.id}">${icon('lock',14)} Закрыть → архив</button>`}
+      ${arch?`<button class="btn btn-primary btn-sm" data-action="reopen-topic" data-id="${esc(t.id)}">${icon('unlock',14)} Переоткрыть</button>`
+            :`<button class="btn btn-primary btn-sm" data-action="close-topic" data-id="${esc(t.id)}">${icon('lock',14)} Закрыть → архив</button>`}
     </div>
     <div id="read-progress"><i></i></div>
     <div class="reader-wrap">
       <aside class="toc" id="toc"><h4>Оглавление</h4>
         <button data-action="toc-jump" data-id="">Начало</button>
-        ${chs.map((x,i)=>`<button data-action="toc-jump" data-id="${x.c.id}">${i+1}. ${esc(x.c.title)}</button>`).join('')||''}
+        ${chs.map((x,i)=>`<button data-action="toc-jump" data-id="${esc(x.c.id)}">${i+1}. ${esc(x.c.title)}</button>`).join('')||''}
         <div class="toc-hint">${chs.length?'':'Глав пока нет. Наведи на абзац — справа появится ⁋ «начать главу». Или попроси Суфлёра предложить разбивку.'}</div>
       </aside>
       <article class="reader" id="reader" style="--rs:${prefs.readerSize||18}px">
@@ -147,8 +147,8 @@ function chapPreview(t,mm,prop){
   const root=$('#modal-root');
   root.innerHTML=`<div class="scrim" data-scrim><div class="dialog wide"><div class="dlg-head"><h3>Суфлёр предлагает главы</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
     <div class="dlg-body thin-scroll"><div class="d-note">Отметь нужные, поправь названия. Применение заменит текущие главы (старые можно вернуть тостом).</div>
-    ${prop.map((p,i)=>`<div class="map-row"><input type="checkbox" checked data-cp="${i}" style="width:18px;height:18px;accent-color:var(--violet)">
-      <input class="input" style="flex:1;min-width:140px" data-cpt="${i}" value="${esc(String(p.title).slice(0,90))}">
+    ${prop.map((p,i)=>`<div class="map-row"><input type="checkbox" checked data-cp="${esc(i)}" style="width:18px;height:18px;accent-color:var(--violet)">
+      <input class="input" style="flex:1;min-width:140px" data-cpt="${esc(i)}" value="${esc(String(p.title).slice(0,90))}">
       <small style="color:var(--ink3);font-weight:700;width:100%">с абзаца #${p.start}: ${esc((mm[p.start].body||'').replace(/\s+/g,' ').slice(0,70))}…</small></div>`).join('')}</div>
     <div class="dlg-foot"><button class="btn btn-soft" data-close>Отмена</button><button class="btn btn-primary" id="cp-apply">${icon('check',15)} Применить</button></div></div></div>`;
   root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeModal));
@@ -156,7 +156,7 @@ function chapPreview(t,mm,prop){
   $('#cp-apply').addEventListener('click',()=>{
     const prev=JSON.parse(JSON.stringify(t.chapters||[]));
     const next=[];
-    prop.forEach((p,i)=>{ const cb=root.querySelector(`[data-cp="${i}"]`); if(cb&&cb.checked){ const ti=root.querySelector(`[data-cpt="${i}"]`); next.push({id:uuid(),msgId:mm[p.start].id,title:(ti?ti.value.trim():'')||p.title}); } });
+    prop.forEach((p,i)=>{ const cb=root.querySelector(`[data-cp="${esc(i)}"]`); if(cb&&cb.checked){ const ti=root.querySelector(`[data-cpt="${esc(i)}"]`); next.push({id:uuid(),msgId:mm[p.start].id,title:(ti?ti.value.trim():'')||p.title}); } });
     if(next.length&&next[0].msgId!==mm[0].id) next.unshift({id:uuid(),msgId:mm[0].id,title:'Пролог'});
     t.chapters=next; persist(); dbUpdateTopic(t); closeModal(); renderThread(); play('success');
     toast(`Глав применено: ${next.length}`,{icon:'book',action:{label:'Вернуть старые',fn:()=>{t.chapters=prev;persist();dbUpdateTopic(t);renderThread();}}});

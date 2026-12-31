@@ -109,10 +109,10 @@ function applyFmt(kind, targetId){
 }
 function fmtBarHTML(targetId){
   return `<div class="fmt-bar">
-    <button class="fmt-btn" data-fmt="bold" data-target="${targetId}" title="Жирный — Ctrl+B"><b>B</b></button>
-    <button class="fmt-btn" data-fmt="italic" data-target="${targetId}" title="Курсив — Ctrl+I"><i>I</i></button>
-    <button class="fmt-btn u" data-fmt="under" data-target="${targetId}" title="Подчёркнутый — Ctrl+U">U</button>
-    <button class="fmt-btn s" data-fmt="strike" data-target="${targetId}" title="Зачёркнутый — Ctrl+Shift+X">S</button>
+    <button class="fmt-btn" data-fmt="bold" data-target="${esc(targetId)}" title="Жирный — Ctrl+B"><b>B</b></button>
+    <button class="fmt-btn" data-fmt="italic" data-target="${esc(targetId)}" title="Курсив — Ctrl+I"><i>I</i></button>
+    <button class="fmt-btn u" data-fmt="under" data-target="${esc(targetId)}" title="Подчёркнутый — Ctrl+U">U</button>
+    <button class="fmt-btn s" data-fmt="strike" data-target="${esc(targetId)}" title="Зачёркнутый — Ctrl+Shift+X">S</button>
   </div>`;
 }
 document.addEventListener('click', e=>{
@@ -174,6 +174,7 @@ function gallerySorted(){
   return arr;
 }
 function renderGallery(){
+  flushDraft();
   if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   ui.view = 'gallery'; ui.topicId = null;
   const realTopics = state.topics.filter(t=>!t.bot);
@@ -218,7 +219,7 @@ function renderGrid(){
   const arr = gallerySorted();
   const draggable = ui.sort==='manual' && !ui.q;
   ensureWorkTopic();
-  const workCard = (ui.statusFilter==='all' && !ui.q) ? `<article class="card work-card" style="--i:-1" data-action="open-work">
+  const workCard = (ui.statusFilter==='all' && !ui.q) ? `<article class="card work-card" style="--i:-1" data-action="open-work" tabindex="0" role="button" aria-label="Открыть рабочее">
     <div class="cover work-cover">${coverHTML('art:tea')}</div>
     <div class="card-body">
       <span class="status-badge work">${icon('spark',12)} программа</span>
@@ -235,10 +236,10 @@ function renderGrid(){
     const chars = mm.reduce((s,m)=>s+(m.body||'').length,0);
     const idea = (t.status||'active')!=='archived' && ((t.stage||'')==='idea' || (!t.stage && !mm.length));
     const badge = t.status==='archived' ? ['book','архив'] : idea ? ['spark','идея'] : ['edit','в работе'];
-    return `<article class="card" style="--i:${i}" data-action="open-topic" data-id="${t.id}" ${draggable?'draggable="true"':''}>
+    return `<article class="card" style="--i:${i}" data-action="open-topic" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="Открыть тему: ${esc(t.title)}" ${draggable?'draggable="true"':''}>
       <div class="cover">${t.cover?coverHTML(t.cover):'<div class="art card-cover-art" aria-hidden="true"></div>'}
         ${draggable?`<span class="grip" title="Перетащите, чтобы поменять порядок">${icon('grip',16)}</span>`:''}
-        <button class="cover-menu" data-action="card-menu" data-id="${t.id}" title="Действия с темой">${icon('dots',18)}</button>
+        <button class="cover-menu" data-action="card-menu" data-id="${esc(t.id)}" title="Действия с темой">${icon('dots',18)}</button>
       </div>
       <div class="card-body">
         <span class="status-badge ${t.status==='archived'?'arch':''}">${icon(badge[0],12)} ${badge[1]}</span>
@@ -266,6 +267,7 @@ function renderGrid(){
 /* ---------- ТРЕД ---------- */
 function openTopic(id, opts={}){
   const t = topicById(id); if(!t) return;
+  flushDraft();
   ui.galleryScroll = window.scrollY;
   ui.view = 'thread'; ui.topicId = id;
   if(window.teaSyncRoute) window.teaSyncRoute({tea:'topic',id}, '#t='+id);
@@ -281,6 +283,7 @@ function openTopic(id, opts={}){
   }
 }
 function goGallery(){
+  flushDraft();
   readerCleanup();
   ui.view = 'gallery';
   if(window.teaSyncRoute) window.teaSyncRoute({tea:'gallery'}, location.pathname+location.search);
@@ -321,7 +324,7 @@ function renderThread(scrollBottom=false){
             <div><span>Создана</span><b>${created}</b></div>
           </div>
           ${t.bot ? '' : `<div class="ti-people">
-            ${['a','b'].map(k=>{const p=P(k);return `<div class="ti-person"><span class="ava" style="${cvars(p.color)}">${esc(p.emoji)}</span><span class="who" style="${cvars(p.color)}">${esc(p.name)}</span>${k!==identity?`<span class="friend-dot" data-friend="${k}"><i></i><span>не в сети</span></span>`:''}</div>`;}).join('')}
+            ${['a','b'].map(k=>{const p=P(k);return `<div class="ti-person"><span class="ava" style="${cvars(p.color)}">${esc(p.emoji)}</span><span class="who" style="${cvars(p.color)}">${esc(p.name)}</span>${k!==identity?`<span class="friend-dot" data-friend="${esc(k)}"><i></i><span>не в сети</span></span>`:''}</div>`;}).join('')}
           </div>`}
         </div>
       </aside>
@@ -353,7 +356,7 @@ function renderChips(){
     const p = k==='all'?null:P(k);
     const style = p?`style="${cvars(p.color)}"`:'';
     const label = k==='all'?'Все':`${esc(p.emoji)} ${esc(p.name)}`;
-    return `<button class="chip ${ui.author===k?'active':''}" ${style} data-action="filter-author" data-author="${k}">${label}<span class="n">${fmt(cnt(k))}</span></button>`;
+    return `<button class="chip ${ui.author===k?'active':''}" ${style} data-action="filter-author" data-author="${esc(k)}">${label}<span class="n">${fmt(cnt(k))}</span></button>`;
   }).join('') + (ui.mq?`<span style="font-size:12.5px;font-weight:800;color:var(--amber-ink)">· поиск: «${esc(ui.mq)}»</span>`:'');
 }
 function filteredMsgs(){
@@ -378,18 +381,19 @@ function msgImagesHTML(m, cap){
   const isSticker = !!m.sticker;
   if(imgs.length === 1 || isSticker){
     const src = imgs[0];
+    const shown = window.Media ? Media.src(src) : src;
     return src.startsWith('art:')
-      ? `<div class="art-img" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">${ART[src.slice(4)]||''}</div>`
+      ? `<div class="art-img" data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">${ART[src.slice(4)]||''}</div>`
       : isSticker
-        ? `<img class="msg-sticker" src="${esc(src)}" alt="Стикер от ${esc(p.name)}" loading="lazy">`
-        : `<img class="msg-img" src="${esc(src)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">`;
+        ? `<img class="msg-sticker" src="${esc(shown)}" alt="Стикер от ${esc(p.name)}" loading="lazy">`
+        : `<img class="msg-img" src="${esc(shown)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">`;
   }
   const show = imgs.slice(0,4), more = imgs.length - 4;
   return `<div class="msg-collage n-${Math.min(imgs.length,4)}" role="group" aria-label="Альбом: ${imgs.length} фото">${show.map((src,i)=>{
     const inner = src.startsWith('art:')
       ? (ART[src.slice(4)]||'')
-      : `<img src="${esc(src)}" alt="Фото ${i+1} из ${imgs.length} от ${esc(p.name)}" loading="lazy">`;
-    return `<button type="button" class="msg-collage-item" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(cap||'')}" aria-label="Открыть фото ${i+1} из ${imgs.length}">${inner}${more>0&&i===3?`<span class="msg-collage-more">+${more}</span>`:''}</button>`;
+      : `<img src="${esc(window.Media ? Media.src(src) : src)}" alt="Фото ${i+1} из ${imgs.length} от ${esc(p.name)}" loading="lazy">`;
+    return `<button type="button" class="msg-collage-item" data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}" aria-label="Открыть фото ${i+1} из ${imgs.length}">${inner}${more>0&&i===3?`<span class="msg-collage-more">+${more}</span>`:''}</button>`;
   }).join('')}</div>`;
 }
 
@@ -408,9 +412,9 @@ function msgHTML(m){
   if(long && !expanded){
     let cut = body.slice(0, COLLAPSE_AT); const sp = cut.lastIndexOf(' '); if(sp>800) cut = cut.slice(0,sp);
     bodyHtml = renderRich(cut, ui.mq) + '…' +
-      `<br><button class="collapse-btn" data-action="msg-expand" data-id="${m.id}">${icon('down',14)} Показать полностью · ${fmt(body.length)} знаков</button>`;
+      `<br><button class="collapse-btn" data-action="msg-expand" data-id="${esc(m.id)}">${icon('down',14)} Показать полностью · ${fmt(body.length)} знаков</button>`;
   } else {
-    bodyHtml = renderRich(body, ui.mq) + (long?`<br><button class="collapse-btn" data-action="msg-expand" data-id="${m.id}">${icon('up',14)} Свернуть</button>`:'');
+    bodyHtml = renderRich(body, ui.mq) + (long?`<br><button class="collapse-btn" data-action="msg-expand" data-id="${esc(m.id)}">${icon('up',14)} Свернуть</button>`:'');
   }
   const imgHtml = msgImagesHTML(m, `${p.name} · ${stamp(m.ts)}`);
   const inner = editing ? `
@@ -420,29 +424,29 @@ function msgHTML(m){
         ${fmtBarHTML('edit-area')}
         <span class="cnt" id="edit-count">${fmt(ui.editDraft.length)} знаков</span>
         <button class="btn btn-soft btn-sm" data-action="edit-cancel">Отмена</button>
-        <button class="btn btn-primary btn-sm" data-action="edit-save" data-id="${m.id}">${icon('check',14)} Сохранить</button>
+        <button class="btn btn-primary btn-sm" data-action="edit-save" data-id="${esc(m.id)}">${icon('check',14)} Сохранить</button>
       </div>
     </div>` : `
-    <div class="bubble${isSticker && !body ? ' sticker-only' : ''}" style="${cvars(p.color)}" ${ui.selectMode?`data-action="msg-check" data-id="${m.id}"`:''}>
+    <div class="bubble${isSticker && !body ? ' sticker-only' : ''}" style="${cvars(p.color)}" ${ui.selectMode?`data-action="msg-check" data-id="${esc(m.id)}"`:''}>
       ${replyQuoteHTML(m)}${bodyHtml}${imgHtml}
     </div>
     <div class="msg-actions">
-      ${reCount?`<button class="react-pill ${re[identity]?'mine':''}" data-action="msg-react" data-id="${m.id}" title="${re[identity]?'Убрать сердечко':'Поставить сердечко'}">❤️ ${reCount}</button>`:''}
-      <button class="mini-btn" data-action="msg-react" data-id="${m.id}" title="Сердечко">${icon('heart',15,!!re[identity])}</button>
-      <button class="mini-btn" data-action="msg-reply" data-id="${m.id}" title="Ответить">${icon('reply',15)}</button>
-      <button class="mini-btn${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${m.id}" title="Атмосфера сцены">${icon('vibe',15)}</button>
-      <button class="mini-btn" data-action="msg-edit" data-id="${m.id}" title="Редактировать">${icon('edit',15)}</button>
-      ${body?`<button class="mini-btn" data-action="msg-copy" data-id="${m.id}" title="Скопировать текст">${icon('copy',15)}</button>`:''}
-      <button class="mini-btn danger" data-action="msg-delete" data-id="${m.id}" title="Удалить (можно вернуть)">${icon('trash',15)}</button>
+      ${reCount?`<button class="react-pill ${re[identity]?'mine':''}" data-action="msg-react" data-id="${esc(m.id)}" title="${re[identity]?'Убрать сердечко':'Поставить сердечко'}">❤️ ${reCount}</button>`:''}
+      <button class="mini-btn" data-action="msg-react" data-id="${esc(m.id)}" title="Сердечко">${icon('heart',15,!!re[identity])}</button>
+      <button class="mini-btn" data-action="msg-reply" data-id="${esc(m.id)}" title="Ответить">${icon('reply',15)}</button>
+      <button class="mini-btn${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${esc(m.id)}" title="Атмосфера сцены">${icon('vibe',15)}</button>
+      <button class="mini-btn" data-action="msg-edit" data-id="${esc(m.id)}" title="Редактировать">${icon('edit',15)}</button>
+      ${body?`<button class="mini-btn" data-action="msg-copy" data-id="${esc(m.id)}" title="Скопировать текст">${icon('copy',15)}</button>`:''}
+      <button class="mini-btn danger" data-action="msg-delete" data-id="${esc(m.id)}" title="Удалить (можно вернуть)">${icon('trash',15)}</button>
     </div>`;
   const t=topicById(m.topicId); const c=t&&t.canon?canonOf(t):null;
   const hasViolation=c&&c.violations.some(v=>v.msgId===m.id&&v.state==='pending');
-  return `<div class="msg ${mine?'mine':''} ${sel?'selected':''} ${hasViolation?'violation':''}" data-id="${m.id}" style="${cvars(p.color)}">
+  return `<div class="msg ${mine?'mine':''} ${sel?'selected':''} ${hasViolation?'violation':''}" data-id="${esc(m.id)}" style="${cvars(p.color)}">
     ${hasViolation?`<span class="violation-badge" title="Нарушает правило канона">${icon('warning',12)}</span>`:''}
-    ${ui.selectMode?`<div class="sel-box" data-action="msg-check" data-id="${m.id}" role="checkbox" aria-checked="${sel}">${sel?icon('check',15):''}</div>`:''}
-    <span class="ava" style="${cvars(p.color)}" data-action="filter-author" data-author="${m.author}" title="Показать только ${esc(p.name)}">${esc(p.emoji)}</span>
+    ${ui.selectMode?`<div class="sel-box" data-action="msg-check" data-id="${esc(m.id)}" role="checkbox" aria-checked="${sel}">${sel?icon('check',15):''}</div>`:''}
+    <span class="ava" style="${cvars(p.color)}" data-action="filter-author" data-author="${esc(m.author)}" title="Показать только ${esc(p.name)}">${esc(p.emoji)}</span>
     <div class="bwrap">
-      <div class="meta"><span class="who" style="${cvars(p.color)}" data-action="filter-author" data-author="${m.author}">${esc(p.name)}</span><span>${timeHM(m.ts)}</span>${m.editedAt?'<span title="Изменено '+stamp(m.editedAt)+'">· изменено</span>':''}</div>
+      <div class="meta"><span class="who" style="${cvars(p.color)}" data-action="filter-author" data-author="${esc(m.author)}">${esc(p.name)}</span><span>${timeHM(m.ts)}</span>${m.editedAt?'<span title="Изменено '+stamp(m.editedAt)+'">· изменено</span>':''}</div>
       ${inner}
     </div>
   </div>`;
@@ -588,7 +592,7 @@ function replyQuoteHTML(m){
   const o=msgById(m.replyTo);
   if(!o) return `<div class="quote deleted"><b>Ответ</b><span>исходное сообщение удалено</span></div>`;
   const op=P(o.author);
-  return `<button class="quote" style="${cvars(op.color)}" data-action="jump-msg" data-id="${o.id}" title="Перейти к исходному сообщению"><b>${esc(op.emoji)} ${esc(op.name)} · ${timeHM(o.ts)}</b><span>${esc(oneLine(o.body)||(o.image?'[изображение]':''))}</span></button>`;
+  return `<button class="quote" style="${cvars(op.color)}" data-action="jump-msg" data-id="${esc(o.id)}" title="Перейти к исходному сообщению"><b>${esc(op.emoji)} ${esc(op.name)} · ${timeHM(o.ts)}</b><span>${esc(oneLine(o.body)||(o.image?'[изображение]':''))}</span></button>`;
 }
 function setReply(id){
   const m=msgById(id); if(!m) return;
@@ -606,9 +610,9 @@ function renderReplyBar(){
     <button class="mini-btn" data-action="reply-cancel" title="Отменить ответ">${icon('x',15)}</button></div>`;
 }
 function jumpToMsg(id){
-  let el=document.querySelector(`.msg[data-id="${id}"]`);
+  let el=document.querySelector(`.msg[data-id="${esc(id)}"]`);
   if(!el){ ui.mq=''; ui.author='all'; const s=$('#msg-search'); if(s)s.value=''; renderList();
-    el=document.querySelector(`.msg[data-id="${id}"]`); }
+    el=document.querySelector(`.msg[data-id="${esc(id)}"]`); }
   if(!el){ toast('Исходное сообщение не найдено',{icon:'chat'}); return; }
   document.querySelectorAll('.msg.flash').forEach(x=>x.classList.remove('flash'));
   el.scrollIntoView({block:'center',behavior:'smooth'});
@@ -624,7 +628,7 @@ function renderComposer(){
   if(tt && tt.status==='archived'){
     c.innerHTML = `<div class="closed-banner">${icon('book',18)}<span>Диалог закрыт — читается как полотно. Писать снова: «Переоткрыть»; править старое можно в режиме переписки.</span>
       <button class="btn btn-soft btn-sm" data-action="toggle-reader">${icon('book',14)} Полотно</button>
-      <button class="btn btn-primary btn-sm" data-action="reopen-topic" data-id="${tt.id}">${icon('unlock',14)} Переоткрыть</button></div>`;
+      <button class="btn btn-primary btn-sm" data-action="reopen-topic" data-id="${esc(tt.id)}">${icon('unlock',14)} Переоткрыть</button></div>`;
     syncComposerGap();
     return;
   }
@@ -712,14 +716,14 @@ function renderAttach(){
   if(imgs.length){
     slot.innerHTML = `<div class="attach-strip" role="list" aria-label="Прикреплённые фото: ${imgs.length}">
       ${imgs.map((src,i)=>`<div class="attach-thumb" role="listitem">
-        ${src.startsWith('art:')?artHTML(src.slice(4)):`<img src="${esc(src)}" alt="Фото ${i+1}" loading="lazy">`}
-        <button class="attach-x" type="button" data-action="attach-remove" data-i="${i}" title="Убрать фото" aria-label="Убрать фото ${i+1}">${icon('x',13)}</button>
+        ${src.startsWith('art:')?artHTML(src.slice(4)):`<img src="${esc(window.Media ? Media.src(src) : src)}" alt="Фото ${i+1}" loading="lazy">`}
+        <button class="attach-x" type="button" data-action="attach-remove" data-i="${esc(i)}" title="Убрать фото" aria-label="Убрать фото ${i+1}">${icon('x',13)}</button>
       </div>`).join('')}
       <button class="attach-more" type="button" data-action="attach-more" title="Добавить ещё фото" aria-label="Добавить ещё фото">${icon('plus',17)}<span>${imgs.length}/${MAX_ATTACH}</span></button>
     </div>`;
   } else {
     slot.innerHTML = ui.attach ? `<div class="attach-prev">
-        ${ui.attach.startsWith('art:')?artHTML(ui.attach.slice(4)):`<img src="${esc(ui.attach)}" alt="">`}
+        ${ui.attach.startsWith('art:')?artHTML(ui.attach.slice(4)):`<img src="${esc(window.Media ? Media.src(ui.attach) : ui.attach)}" alt="">`}
         <span>Картинка готова к отправке</span>
         <button class="mini-btn danger" data-action="attach-remove" title="Убрать">${icon('x',15)}</button>
       </div>` : '';
@@ -741,6 +745,7 @@ async function attachFile(file){
 async function attachFiles(files){
   const list = Array.from(files||[]).filter(f=>f && String(f.type||'').startsWith('image/'));
   if(!list.length){ toast('Это не картинки — прикрепите изображения.',{icon:'image'}); play('error'); return; }
+  if(window.StorageGuard && !(await StorageGuard.ensure(0))) return;
   if(!Array.isArray(ui.attachs)) ui.attachs = [];
   if(ui.attach && !ui.attachs.length){
     const v = String(ui.attach);
@@ -753,8 +758,12 @@ async function attachFiles(files){
     if(file.size > 12*1024*1024){ skipped++; continue; }
     try{
       const url = await fileToDataURL(file, cloud.client ? 1100 : 1400, cloud.client ? 0.72 : 0.85);
-      ui.attachs.push(url); ok++;
-    }catch(e){ skipped++; }
+      const stored = window.Media ? await Media.storeDataUrl(url, {name:file.name, type:file.type}) : url;
+      ui.attachs.push(stored); ok++;
+    }catch(e){
+      skipped++;
+      if(window.StorageGuard) StorageGuard.fail('media');
+    }
   }
   if(ok){
     ui.attach = ui.attachs[0];
@@ -781,15 +790,14 @@ function fileToDataURL(file, max=1400, q=.85){
         return cv.toDataURL(keepAlpha?'image/png':'image/jpeg', quality);
       };
       let out = draw();
-      if(cloud.client){
-        let guard = 0;
-        while(out.length > 180000 && guard < 6){
-          guard++;
-          if(keepAlpha) side = Math.round(side*0.8);
-          else if(quality > 0.5) quality -= 0.12;
-          else side = Math.round(side*0.8);
-          out = draw();
-        }
+      const target = cloud.client ? 180000 : 300000;
+      let guard = 0;
+      while(out.length > target && guard < 8){
+        guard++;
+        if(keepAlpha) side = Math.round(side*0.8);
+        else if(quality > 0.5) quality -= 0.12;
+        else side = Math.round(side*0.8);
+        out = draw();
       }
       URL.revokeObjectURL(u);
       res(out);
@@ -810,25 +818,46 @@ function pickFiles(accept, cb){
   inp.addEventListener('change', ()=>{ const files=Array.from(inp.files||[]); inp.remove(); if(files.length) cb(files); });
   document.body.appendChild(inp); inp.click();
 }
-function sendMessage(){
+let sendingMessage = false;
+async function sendMessage(){
+  if(sendingMessage) return;
   const ta = $('#composer-ta'); if(!ta) return;
   const body = ta.value.trim();
-  const imgs = (ui.attachs||[]).filter(Boolean);
-  if(!body && !imgs.length && !ui.attach) return;
-  if(typeof toggleEmojiPanel === 'function') toggleEmojiPanel(false);
-  if(typeof closeTautPanel === 'function') closeTautPanel();
-  const image = imgs[0] || ui.attach || '';
-  const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image, ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
-  if(imgs.length) m.images = imgs.slice();
-  state.messages.push(m);
-  persist(); dbInsertMsgs([m]);
+  let imgs = (ui.attachs||[]).filter(Boolean);
+  let attach = ui.attach || '';
+  if(!body && !imgs.length && !attach) return;
+  sendingMessage = true;
+  try{
+    if(window.StorageGuard && !(await StorageGuard.ensure(0))) return;
+    if(typeof toggleEmojiPanel === 'function') toggleEmojiPanel(false);
+    if(typeof closeTautPanel === 'function') closeTautPanel();
+    if(window.Media){
+      imgs = await Promise.all(imgs.map(v => Media.storeValue(v, {name:'message-image'})));
+      if(attach) attach = await Media.storeValue(attach, {name:'message-image'});
+    }
+    const image = imgs[0] || attach || '';
+    const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image, ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
+    if(imgs.length) m.images = imgs.slice();
+    state.messages.push(m);
+    if(!persist()){
+      state.messages = state.messages.filter(x => x.id !== m.id);
+      return;
+    }
+    dbInsertMsgs([m]);
     checkCanon(m);
-  ta.value = ''; prefs.drafts[ui.topicId]=''; LS.set(K.prefs,prefs); ui.attach = null; ui.attachs = []; ui.pasteText = null; ui.replyTo = null; renderReplyBar();
-  renderPasteHint(); renderAttach(); composerInput();
-  renderList(true); pinThreadEnd();
-  play('send');
-  if(typeof workBotOnMessage === 'function') workBotOnMessage(m);
-  if(!isMobileLayout()) ta.focus();
+    flushDraft();
+    ta.value = ''; prefs.drafts[ui.topicId]=''; LS.set(K.prefs,prefs); ui.attach = null; ui.attachs = []; ui.pasteText = null; ui.replyTo = null; renderReplyBar();
+    renderPasteHint(); renderAttach(); composerInput();
+    renderList(true); pinThreadEnd();
+    play('send');
+    if(typeof workBotOnMessage === 'function') workBotOnMessage(m);
+    if(!isMobileLayout()) ta.focus();
+  }catch(e){
+    if(window.StorageGuard) StorageGuard.fail('media');
+    else toast('Не удалось сохранить вложение — попробуйте ещё раз.', {icon:'warning'});
+  }finally{
+    sendingMessage = false;
+  }
 }
 
 /* ---------- действия с сообщениями ---------- */
@@ -920,8 +949,13 @@ function topicModal(existing){
     if(tab==='upload'){
       box.innerHTML = `<div class="dropzone" id="tm-drop">${icon('upload',20)}<br>Выберите фото с устройства<br><small style="color:var(--ink3)">сожмём аккуратно, чтобы влезло в хранилище</small></div>`;
       $('#tm-drop').addEventListener('click', ()=>pickFile('image/*', async f=>{
-        try{ cover = await fileToDataURL(f, 1400, .85); preview(); play('pop'); }
-        catch(e){ toast('Не удалось прочитать файл.',{icon:'image'}); }
+        try{
+          if(window.StorageGuard && !(await StorageGuard.ensure(0))) return;
+          const raw = await fileToDataURL(f, 1400, .85);
+          cover = window.Media ? await Media.storeDataUrl(raw, {name:f.name, type:f.type}) : raw;
+          preview(); play('pop');
+        }
+        catch(e){ if(window.StorageGuard) StorageGuard.fail('media'); else toast('Не удалось прочитать файл.',{icon:'image'}); }
       }));
     } else if(tab==='url'){
       box.innerHTML = `<input class="input" id="tm-url" placeholder="https://… прямая ссылка на картинку" value="${cover.startsWith('http')?esc(cover):''}">
@@ -929,7 +963,7 @@ function topicModal(existing){
       const inp = $('#tm-url');
       inp.addEventListener('input', debounce(()=>{ const v = inp.value.trim(); if(/^https?:\/\//.test(v)){ cover = v; preview(); } }, 350));
     } else {
-      box.innerHTML = `<div class="art-grid">${ART_KEYS.map(k=>`<button class="art-thumb ${cover==='art:'+k?'on':''}" data-art="${k}" title="Обложка «${k}»">${ART[k]}</button>`).join('')}</div>`;
+      box.innerHTML = `<div class="art-grid">${ART_KEYS.map(k=>`<button class="art-thumb ${cover==='art:'+k?'on':''}" data-art="${esc(k)}" title="Обложка «${k}»">${ART[k]}</button>`).join('')}</div>`;
       box.querySelectorAll('[data-art]').forEach(b=>b.addEventListener('click', ()=>{
         cover = 'art:'+b.dataset.art; preview(); play('ui');
         box.querySelectorAll('.art-thumb').forEach(x=>x.classList.toggle('on', x===b));
@@ -999,7 +1033,7 @@ function openMenu(anchor, items){
   const el = document.createElement('div');
   el.className = 'menu';
   el.innerHTML = items.map((it,i)=> it==='-' ? '<hr>' :
-    `<button data-mi="${i}" class="${it.danger?'danger':''}">${icon(it.icon||'spark',16)} ${esc(it.label)}</button>`).join('');
+    `<button data-mi="${esc(i)}" class="${it.danger?'danger':''}">${icon(it.icon||'spark',16)} ${esc(it.label)}</button>`).join('');
   $('#menu-root').appendChild(el);
   const mw = 230, mh = el.offsetHeight;
   let x = Math.min(Math.max(8, r.right-mw), window.innerWidth-mw-8);
@@ -1053,7 +1087,7 @@ function confirmModal({title, text, okLabel='Подтвердить', danger=fal
 /* ---------- выбор «кто я» ---------- */
 function identityModal(intro=false){
   const root = $('#modal-root');
-  const card = k => { const p = P(k); return `<button class="id-card" style="${cvars(p.color)}" data-pick="${k}">
+  const card = k => { const p = P(k); return `<button class="id-card" style="${cvars(p.color)}" data-pick="${esc(k)}">
     <span class="ava" style="${cvars(p.color)}">${esc(p.emoji)}</span>${esc(p.name)}<small style="font-weight:700;font-size:12px;opacity:.8">это я на этом устройстве</small></button>`; };
   root.innerHTML = `<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true">
     <div class="dlg-head">${LOGO}<h3>${intro?'Чай на двоих':'Кто пишет?'}</h3>${intro?'':'<button class="icon-btn" data-close>'+icon('x',18)+'</button>'}</div>
@@ -1100,17 +1134,20 @@ function renderLightbox(){
       <button class="lb-close" id="lb-x" title="Закрыть (Esc)" aria-label="Закрыть">${icon('x',22)}</button>
     </div>
     ${lbList.length>1?`<button class="lb-nav prev" id="lb-prev" title="Предыдущее (←)">${icon('back',24)}</button><button class="lb-nav next" id="lb-next" title="Следующее (→)">${icon('back',24)}</button>`:''}
-    <div class="lb-stage" id="lb-stage">${isArt?artHTML(it.src.slice(4)):`<img src="${esc(it.src)}" alt="">`}</div>
+    <div class="lb-stage" id="lb-stage">${isArt?artHTML(it.src.slice(4)):`<img src="${esc(window.Media ? Media.src(it.src) : it.src)}" alt="">`}</div>
     <div class="lb-bar"><span class="lb-cap">${esc(it.cap||'')}</span>
       ${it.id?`<button class="btn btn-soft btn-sm" id="lb-go">${icon('chat',15)} К сообщению</button>`:''}
       <button class="btn btn-soft btn-sm" id="lb-dl">${icon('download',15)} Скачать</button></div>
   </div>`;
   const close=()=>{ root.innerHTML=''; lbZoom=1; lbPanX=0; lbPanY=0; };
   const doClose=(e)=>{ e.stopPropagation(); close(); };
-  const doDl=(e)=>{
+  const doDl=async(e)=>{
     e.stopPropagation(); const src=it.src;
-    if(isArt) downloadBlob(new Blob([ART[src.slice(4)]],{type:'image/svg+xml'}),'oblozhka.svg');
-    else if(src.startsWith('data:')){ const a=document.createElement('a'); a.href=src; a.download='photo.jpg'; document.body.appendChild(a); a.click(); a.remove(); }
+    if(isArt){ downloadBlob(new Blob([ART[src.slice(4)]],{type:'image/svg+xml'}),'oblozhka.svg'); return; }
+    if(window.Media && (Media.isRef(src) || Media.isCloudRef(src) || /^https?:/i.test(src))){
+      const blob = await Media.getBlob(src); if(blob){ downloadBlob(blob,'photo.jpg'); return; }
+    }
+    if(src.startsWith('data:')){ const a=document.createElement('a'); a.href=src; a.download='photo.jpg'; document.body.appendChild(a); a.click(); a.remove(); }
     else window.open(src,'_blank','noopener');
   };
   const media=()=>$('#lb-stage') ? $('#lb-stage').querySelector('img, .art') : null;
@@ -1212,9 +1249,10 @@ function exportTopicTxt(id, onlyIds=null){
   downloadBlob(new Blob([topicTxt(id, onlyIds)],{type:'text/plain;charset=utf-8'}), safeName(t.title)+'.txt');
   toast('Переписка сохранена в .txt',{icon:'download'}); play('success');
 }
-function exportTopicJson(id){
+async function exportTopicJson(id){
   const t = topicById(id); if(!t) return;
-  const data = {app:'tea-for-two', version:1, exportedAt:Date.now(), profiles:state.profiles, topics:[t], messages:topicMsgs(id)};
+  let data = {app:'tea-for-two', version:1, exportedAt:Date.now(), profiles:state.profiles, topics:[t], messages:topicMsgs(id)};
+  if(window.Media) data = await Media.inlineState(data);
   downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), safeName(t.title)+'.json');
   toast('Тема сохранена в .json',{icon:'download'}); play('success');
 }
@@ -1234,19 +1272,187 @@ function openExportSheet(t){
   const txt=root.querySelector('#ex-txt'); if(txt) txt.addEventListener('click',()=>{ closeModal(); exportTopicTxt(t.id); });
   const json=root.querySelector('#ex-json'); if(json) json.addEventListener('click',()=>{ closeModal(); exportTopicJson(t.id); });
 }
-function exportAll(){
-  const data = {app:'tea-for-two', version:1, exportedAt:Date.now(), profiles:state.profiles, settings:state.settings, topics:state.topics, messages:state.messages};
+async function exportAll(){
+  let data = {app:'tea-for-two', version:1, exportedAt:Date.now(), profiles:state.profiles, settings:state.settings, topics:state.topics, messages:state.messages};
+  if(window.Media) data = await Media.inlineState(data);
   const d = new Date(), p = n=>String(n).padStart(2,'0');
   const sizeMB = (new Blob([JSON.stringify(data)]).size / 1048576).toFixed(1);
   downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), `tea-for-two-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.json`);
   toast(`Полный бэкап: ${state.topics.length} тем, ${state.messages.length} сообщений, ${sizeMB} МБ`,{icon:'download',dur:6000}); play('success');
+}
+/* ---------- строгая проверка импортируемого JSON ---------- */
+const IMPORT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const IMPORT_TOP_KEYS = new Set(['app','version','v','exportedAt','profiles','settings','topics','messages','type','title','desc','cover']);
+const IMPORT_MAX = {topics:5000, messages:200000, title:300, desc:20000, body:500000, image:8*1024*1024, images:20, notes:500, chapters:500, canon:2000, pins:5000};
+function importFail(msg){ const e = new Error(msg); e.importError = true; throw e; }
+function importId(v, where, allowWork=false){
+  if(typeof v !== 'string' || !(IMPORT_UUID.test(v) || (allowWork && v === 'work-bot'))) importFail(`${where}: неверный id`);
+  return v;
+}
+function importStr(v, where, max, empty=true){
+  if(v == null) v = '';
+  if(typeof v !== 'string') importFail(`${where}: ожидается строка`);
+  if(v.length > max) importFail(`${where}: слишком длинная строка`);
+  if(!empty && !v.trim()) importFail(`${where}: пустое значение`);
+  return v;
+}
+function importNum(v, where, min=0, max=Number.MAX_SAFE_INTEGER){
+  if(typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) importFail(`${where}: неверное число`);
+  return v;
+}
+function importMedia(v, where, max=IMPORT_MAX.image, allowAnyData=false){
+  if(v == null || v === '') return '';
+  if(typeof v !== 'string') importFail(`${where}: ожидается ссылка на картинку`);
+  if(v.length > max + 1024) importFail(`${where}: картинка слишком большая`);
+  if(v.startsWith('data:')){
+    if(!allowAnyData && !/^data:image\//i.test(v)) importFail(`${where}: неизвестный формат data-URL`);
+    if(v.length > max) importFail(`${where}: картинка больше лимита`);
+    return v;
+  }
+  if(v.startsWith('art:')) return v;
+  if(v.startsWith('idb:') || v.startsWith('sb:')){
+    const key = v.slice(4);
+    if(!key || key.length > 300 || !/^[a-z0-9._/-]+$/i.test(key)) importFail(`${where}: неверная ссылка на хранилище`);
+    return v;
+  }
+  if(/^https?:\/\//i.test(v)) return v;
+  if(v.startsWith('file:')){
+    let f; try{ f = JSON.parse(v.slice(5)); }catch(e){ importFail(`${where}: повреждённое вложение`); }
+    if(!f || typeof f !== 'object') importFail(`${where}: повреждённое вложение`);
+    f.n = importStr(f.n, where+'.n', 200);
+    f.t = importStr(f.t, where+'.t', 120);
+    f.s = importNum(Number(f.s) || 0, where+'.s', 0, 50*1024*1024);
+    f.d = importMedia(f.d, where+'.d', max, true);
+    return 'file:' + JSON.stringify(f);
+  }
+  importFail(`${where}: неподдерживаемая ссылка на картинку`);
+}
+function importDeep(v, where, depth=0, budget={n:0}){
+  if(++budget.n > 20000 || depth > 8) importFail(`${where}: слишком сложная структура`);
+  if(v == null || typeof v === 'boolean' || typeof v === 'number'){
+    if(typeof v === 'number' && !Number.isFinite(v)) importFail(`${where}: неверное число`);
+    return v;
+  }
+  if(typeof v === 'string') return importStr(v, where, 500000);
+  if(Array.isArray(v)){
+    if(v.length > 2000) importFail(`${where}: слишком длинный массив`);
+    return v.map((x,i)=>importDeep(x, `${where}[${i}]`, depth+1, budget));
+  }
+  if(typeof v === 'object'){
+    const out = {};
+    for(const k of Object.keys(v)){
+      if(k === '__proto__' || k === 'constructor' || k === 'prototype') importFail(`${where}: недопустимый ключ`);
+      out[k] = importDeep(v[k], `${where}.${k}`, depth+1, budget);
+    }
+    return out;
+  }
+  importFail(`${where}: недопустимый тип`);
+}
+function cleanImportNote(n, where){
+  if(!n || typeof n !== 'object' || Array.isArray(n)) importFail(`${where}: ожидается объект карточки`);
+  return {
+    id: importId(n.id, where+'.id'),
+    title: importStr(n.title, where+'.title', IMPORT_MAX.title),
+    text: importStr(n.text, where+'.text', 50000),
+    image: importMedia(n.image, where+'.image'),
+    color: importStr(n.color, where+'.color', 30),
+    shape: importStr(n.shape, where+'.shape', 30),
+    ts: importNum(Number(n.ts) || Date.now(), where+'.ts')
+  };
+}
+function cleanImportTopic(t, i){
+  const where = `Тема #${i+1}`;
+  if(!t || typeof t !== 'object' || Array.isArray(t)) importFail(`${where}: ожидается объект`);
+  const id = importId(t.id, where+'.id', true);
+  const notes = t.notes == null ? [] : t.notes;
+  if(!Array.isArray(notes) || notes.length > IMPORT_MAX.notes) importFail(`${where}.notes: неверный массив`);
+  const chapters = t.chapters == null ? [] : t.chapters;
+  if(!Array.isArray(chapters) || chapters.length > IMPORT_MAX.chapters) importFail(`${where}.chapters: неверный массив`);
+  return {
+    id,
+    title: importStr(t.title, where+'.title', IMPORT_MAX.title, false),
+    desc: importStr(t.desc, where+'.desc', IMPORT_MAX.desc),
+    cover: importMedia(t.cover, where+'.cover'),
+    sort: t.sort == null ? i : importNum(Number(t.sort) || 0, where+'.sort', -1e9, 1e9),
+    createdAt: importNum(Number(t.createdAt) || Date.now(), where+'.createdAt'),
+    stage: ['idea','fic'].includes(t.stage) ? t.stage : 'idea',
+    status: t.status === 'archived' ? 'archived' : 'active',
+    closedAt: t.closedAt == null ? null : importNum(Number(t.closedAt), where+'.closedAt'),
+    notes: notes.map((n,j)=>cleanImportNote(n, `${where}.notes[${j}]`)),
+    chapters: importDeep(chapters, where+'.chapters'),
+    pins: t.pins == null ? {} : importDeep(t.pins, where+'.pins'),
+    canon: t.canon == null ? {} : importDeep(t.canon, where+'.canon'),
+    ...(t.local ? {local:true} : {}),
+    ...(t.bot ? {bot:true} : {})
+  };
+}
+function cleanImportMessage(m, i){
+  const where = `Сообщение #${i+1}`;
+  if(!m || typeof m !== 'object' || Array.isArray(m)) importFail(`${where}: ожидается объект`);
+  const id = importId(m.id, where+'.id');
+  const topicId = importId(m.topicId, where+'.topicId', true);
+  const author = m.author;
+  if(author !== 'a' && author !== 'b' && author !== 'bot') importFail(`${where}.author: неизвестный автор`);
+  const images = m.images == null ? null : m.images;
+  if(images != null && (!Array.isArray(images) || images.length > IMPORT_MAX.images)) importFail(`${where}.images: неверный массив`);
+  const reactions = m.reactions == null ? {} : m.reactions;
+  if(!reactions || typeof reactions !== 'object' || Array.isArray(reactions)) importFail(`${where}.reactions: ожидается объект`);
+  return {
+    id, topicId, author,
+    body: importStr(m.body, where+'.body', IMPORT_MAX.body),
+    image: importMedia(m.image, where+'.image'),
+    ...(images ? {images: images.map((x,j)=>importMedia(x, `${where}.images[${j}]`))} : {}),
+    ts: importNum(Number(m.ts), where+'.ts'),
+    editedAt: m.editedAt == null ? null : importNum(Number(m.editedAt), where+'.editedAt'),
+    reactions: importDeep(reactions, where+'.reactions'),
+    replyTo: m.replyTo == null ? null : importId(m.replyTo, where+'.replyTo'),
+    ...(m.sticker ? {sticker:true} : {}),
+    ...(m.vibe == null ? {} : {vibe: importDeep(m.vibe, where+'.vibe')})
+  };
+}
+function validateImportData(data, mode='merge'){
+  if(!data || typeof data !== 'object' || Array.isArray(data)) importFail('В файле нет JSON-объекта архива.');
+  for(const k of Object.keys(data)) if(!IMPORT_TOP_KEYS.has(k)) importFail(`Неизвестное поле архива: ${k}`);
+  if(!Array.isArray(data.topics) || !Array.isArray(data.messages)) importFail('В файле нет массивов topics и messages.');
+  if(data.topics.length > IMPORT_MAX.topics) importFail('Слишком много тем в файле.');
+  if(data.messages.length > IMPORT_MAX.messages) importFail('Слишком много сообщений в файле.');
+  if(data.app != null && data.app !== 'tea-for-two') importFail('Это архив другого приложения.');
+  if(data.version != null && (typeof data.version !== 'number' || data.version < 1 || data.version > 10)) importFail('Неподдерживаемая версия архива.');
+  const topics = data.topics.map(cleanImportTopic);
+  const tIds = new Set();
+  for(const t of topics){ if(tIds.has(t.id)) importFail(`Повторяющийся id темы: ${t.id}`); tIds.add(t.id); }
+  const messages = data.messages.map(cleanImportMessage);
+  const mIds = new Set();
+  for(const m of messages){ if(mIds.has(m.id)) importFail(`Повторяющийся id сообщения: ${m.id}`); mIds.add(m.id); }
+  const allowedTopics = new Set([...state.topics.map(t=>t.id), ...topics.map(t=>t.id)]);
+  for(const m of messages){
+    if(!allowedTopics.has(m.topicId)) importFail(`Сообщение ${m.id} ссылается на неизвестную тему.`);
+    if(mode === 'replace' && !topics.some(t=>t.id === m.topicId)) importFail(`В заменяющем архиве нет темы для сообщения ${m.id}.`);
+  }
+  let profiles = null;
+  if(data.profiles != null){
+    if(typeof data.profiles !== 'object' || Array.isArray(data.profiles)) importFail('profiles должен быть объектом.');
+    profiles = {};
+    for(const k of Object.keys(data.profiles)){
+      if(!['a','b','bot'].includes(k)) importFail(`Неизвестный профиль: ${k}`);
+      const p = data.profiles[k];
+      if(!p || typeof p !== 'object' || Array.isArray(p)) importFail(`Профиль ${k} повреждён.`);
+      profiles[k] = {
+        name: importStr(p.name, `profiles.${k}.name`, 40, false),
+        emoji: importStr(p.emoji, `profiles.${k}.emoji`, 16),
+        color: Object.prototype.hasOwnProperty.call(COLORS, p.color) ? p.color : 'rose'
+      };
+    }
+  }
+  return {app:'tea-for-two', version:1, exportedAt:Number(data.exportedAt) || Date.now(), profiles, topics, messages};
 }
 function importAllFile(){
   pickFile('.json,application/json', f=>{
     const rd = new FileReader();
     rd.onload = ()=>{
       let data; try{ data = JSON.parse(rd.result); }catch(e){ toast('Файл не похож на JSON-архив.',{icon:'x'}); play('error'); return; }
-      if(!data || !Array.isArray(data.topics) || !Array.isArray(data.messages)){ toast('В файле нет архива «Чая на двоих».',{icon:'x'}); play('error'); return; }
+      try{ validateImportData(data, 'merge'); }
+      catch(e){ toast('Импорт отклонён: ' + (e.message || 'неверная структура файла'), {icon:'x',dur:8000}); play('error'); return; }
       const sizeMB = (f.size / 1048576).toFixed(1);
       const exportedAt = data.exportedAt ? stamp(data.exportedAt) : 'неизвестно';
       const root = $('#modal-root');
@@ -1275,23 +1481,37 @@ function importAllFile(){
     rd.readAsText(f);
   });
 }
-function applyImport(data, mode){
+async function applyImport(data, mode){
+  let clean;
+  try{ clean = validateImportData(data, mode); }
+  catch(e){ toast('Импорт отклонён: ' + (e.message || 'неверная структура файла'), {icon:'x',dur:8000}); play('error'); return; }
+  const bytes = new Blob([JSON.stringify(clean)]).size;
+  if(window.StorageGuard && !(await StorageGuard.ensure(bytes))) return;
   let addT=[], addM=[];
+  const oldTopics = state.topics.slice(), oldMessages = state.messages.slice(), oldProfiles = state.profiles;
   if(mode==='replace'){
-    addT=data.topics; addM=data.messages;
-    state.topics = data.topics; state.messages = data.messages;
-    if(data.profiles) state.profiles = data.profiles;
+    addT=clean.topics; addM=clean.messages;
+    state.topics = clean.topics; state.messages = clean.messages;
+    if(clean.profiles) state.profiles = clean.profiles;
   } else {
     const tIds = new Set(state.topics.map(t=>t.id));
-    data.topics.forEach(t=>{ if(!tIds.has(t.id)){ state.topics.push(t); addT.push(t); } });
+    clean.topics.forEach(t=>{ if(!tIds.has(t.id)){ state.topics.push(t); addT.push(t); } });
     const mIds = new Set(state.messages.map(m=>m.id));
-    data.messages.forEach(m=>{ if(!mIds.has(m.id)){ state.messages.push(m); addM.push(m); } });
+    clean.messages.forEach(m=>{ if(!mIds.has(m.id)){ state.messages.push(m); addM.push(m); } });
   }
   state.topics.forEach((t,i)=>{ if(t.sort==null) t.sort=i; });
-  persist();
+  try{
+    if(window.Media) await Media.migrateState(state);
+    if(!persist()) throw new Error('quota');
+  }catch(e){
+    state.topics = oldTopics; state.messages = oldMessages; state.profiles = oldProfiles;
+    if(window.StorageGuard) StorageGuard.fail('localStorage');
+    else toast('Не хватило места — импорт отменён, старый архив сохранён.', {icon:'warning',dur:8000});
+    return;
+  }
   if(cloud.client){ dbUpsertProfiles(); if(addT.length) dbUpsertTopics(addT); if(addM.length) dbInsertMsgs(addM); }
   if(ui.view==='thread' && !topicById(ui.topicId)) goGallery(); else if(ui.view==='thread') renderThread(); else renderGallery();
-  toast(`Импортировано: ${data.topics.length} тем, ${data.messages.length} сообщений`,{icon:'check'}); play('success');
+  toast(`Импортировано: ${clean.topics.length} тем, ${clean.messages.length} сообщений`,{icon:'check'}); play('success');
 }
 function wipeAll(){
   confirmModal({
@@ -1475,6 +1695,21 @@ create policy "duo messages" on public.messages for all to authenticated
   using (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'))
   with check (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
 alter table public.messages add column if not exists reply_to uuid;
+insert into storage.buckets (id, name, public) values ('tea-media','tea-media',false)
+  on conflict (id) do update set public=false;
+drop policy if exists "tea media read" on storage.objects;
+drop policy if exists "tea media write" on storage.objects;
+drop policy if exists "tea media update" on storage.objects;
+drop policy if exists "tea media delete" on storage.objects;
+create policy "tea media read" on storage.objects for select to authenticated
+  using (bucket_id='tea-media' and (auth.jwt() ->> 'email') in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
+create policy "tea media write" on storage.objects for insert to authenticated
+  with check (bucket_id='tea-media' and (auth.jwt() ->> 'email') in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
+create policy "tea media update" on storage.objects for update to authenticated
+  using (bucket_id='tea-media' and (auth.jwt() ->> 'email') in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'))
+  with check (bucket_id='tea-media' and (auth.jwt() ->> 'email') in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
+create policy "tea media delete" on storage.objects for delete to authenticated
+  using (bucket_id='tea-media' and (auth.jwt() ->> 'email') in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
 alter table public.topics add column if not exists status text default 'active';
 alter table public.topics add column if not exists closed_at bigint;
 alter table public.topics add column if not exists chapters jsonb default '[]'::jsonb;
@@ -1503,9 +1738,9 @@ function renderDrawer(){
     <div class="drawer-body thin-scroll">
       <div class="d-section"><h4>${icon('chat',15)} Ваша пара</h4>
         ${['a','b'].map(k=>{const p=P(k);return `<div class="profile-row" style="${cvars(p.color)}">
-          <input class="input emoji-in" data-prof="emoji" data-p="${k}" value="${esc(p.emoji)}" maxlength="4" title="Аватар-эмодзи">
-          <input class="input name-in" data-prof="name" data-p="${k}" value="${esc(p.name)}" maxlength="24" title="Имя">
-          <div class="swatches">${Object.keys(COLORS).map(c=>`<button class="swatch ${p.color===c?'on':''}" style="--sw:var(${COLORS[c].v})" data-color="${c}" data-p="${k}" title="${c}"></button>`).join('')}</div>
+          <input class="input emoji-in" data-prof="emoji" data-p="${esc(k)}" value="${esc(p.emoji)}" maxlength="4" title="Аватар-эмодзи">
+          <input class="input name-in" data-prof="name" data-p="${esc(k)}" value="${esc(p.name)}" maxlength="24" title="Имя">
+          <div class="swatches">${Object.keys(COLORS).map(c=>`<button class="swatch ${p.color===c?'on':''}" style="--sw:var(${COLORS[c].v})" data-color="${esc(c)}" data-p="${esc(k)}" title="${c}"></button>`).join('')}</div>
         </div>`;}).join('')}
         <div class="d-note">Имена, эмодзи и цвета станут общими для обоих устройств при подключённом облаке.</div>
       </div>
@@ -1542,7 +1777,7 @@ function renderDrawer(){
           <button class="btn btn-primary" id="sync-on" style="width:100%">${icon('cloud',16)} Подключить облако</button>
           <div style="display:flex;align-items:center;gap:8px;margin-top:14px"><b style="font-size:13px;color:var(--ink2)">SQL-скрипт</b><span style="flex:1"></span><button class="btn btn-soft btn-sm" id="copy-sql">${icon('copy',14)} Скопировать</button></div>
           <pre class="sql thin-scroll">${esc(SQL)}</pre>
-          <div class="d-note">Ключ anon публичный по замыслу Supabase: доступ к архиву получит любой, у кого есть ссылка на сайт и этот ключ. Делитесь ими только вдвоём.</div>`}
+          <div class="d-note">Ключ anon публичный по замыслу Supabase, но таблицы и фото закрыты входа по e-mail из списка. Делитесь ссылкой и ключом только вдвоём.</div>`}
       </div>
       <div class="d-section"><h4>${icon('moon',15)} Ночная копия</h4>
         <div class="switch-row"><span>Делать копию раз в сутки</span><button class="switch ${nightlyCfg().enabled?'on':''}" id="nb-on"></button></div>

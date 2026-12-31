@@ -10,7 +10,31 @@ if(!prefs.drafts) prefs.drafts={};
 if(!prefs.authorByTopic) prefs.authorByTopic={};
 if(!prefs.sort) prefs.sort='manual';
 if(!prefs.readPos) prefs.readPos={};
-const saveDraft = debounce(()=>{ if(ui.topicId){ prefs.drafts[ui.topicId] = ($('#composer-ta')||{}).value||''; LS.set(K.prefs,prefs); } },300);
+let draftTimer = 0, pendingDraft = null;
+function commitDraft(){
+  if(!pendingDraft) return;
+  prefs.drafts[pendingDraft.topicId] = pendingDraft.value;
+  const ok = LS.set(K.prefs, prefs);
+  if(!ok){
+    ui.quotaWarned = true;
+    if(window.StorageGuard) StorageGuard.fail('localStorage');
+    return;
+  }
+  pendingDraft = null;
+}
+function saveDraft(){
+  if(!ui.topicId) return;
+  const topicId = ui.topicId;
+  const value = (document.getElementById('composer-ta') || {}).value || '';
+  if(pendingDraft && pendingDraft.topicId !== topicId) commitDraft();
+  pendingDraft = {topicId, value};
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(()=>{ draftTimer = 0; commitDraft(); }, 300);
+}
+function flushDraft(){
+  if(draftTimer){ clearTimeout(draftTimer); draftTimer = 0; }
+  commitDraft();
+}
 const ui = {
   view:'gallery', topicId:null, q:'', mq:'', author:'all', sort:prefs.sort||'manual',
   selectMode:false, selected:new Set(), expanded:new Set(),
@@ -21,9 +45,14 @@ const ui = {
 let cloud = { client:null, channel:null, subscribed:false, creds:LS.get(K.cloud, CLOUD_DEFAULTS) };
 
 function persist(){
+  if(window.Media && state) Media.sanitizeState(state);
   const ok = LS.set(K.data, {v:1, profiles:state.profiles, settings:state.settings, topics:state.topics, messages:state.messages});
-  if(!ok && !ui.quotaWarned){ ui.quotaWarned = true;
-    toast('Хранилище браузера переполнено. Картинки лучше вставлять ссылкой или подключить облако.', {icon:'cloud', dur:7000}); }
+  if(!ok){
+    ui.quotaWarned = true;
+    if(window.StorageGuard) StorageGuard.fail('localStorage');
+    else toast('Хранилище браузера переполнено. Сделайте экспорт и освободите место.', {icon:'warning', dur:8000});
+  }
+  return ok;
 }
 function savePrefs(){ prefs.sort = ui.sort; LS.set(K.prefs, prefs); }
 const P = k => state.profiles[k] || {name:k==='a'?'Первая':'Вторая', emoji:'🫖', color:'rose'};

@@ -261,9 +261,19 @@ window.addEventListener('popstate',e=>{
   }
 });
 /* ---------- защита от случайного закрытия при правке или вложении ---------- */
+window.addEventListener('pagehide', ()=>flushDraft());
 window.addEventListener('beforeunload', e => {
+  flushDraft();
   if (ui.editingId || ui.attach) {
     e.preventDefault();
     e.returnValue = '';
   }
+});
+/* карточки тем доступны с клавиатуры */
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const card = e.target.closest && e.target.closest('.card[data-action="open-topic"], .card[data-action="open-work"]');
+  if(!card || e.target !== card) return;
+  e.preventDefault();
+  card.click();
 });

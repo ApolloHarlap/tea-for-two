@@ -353,7 +353,7 @@ function vibeRefresh(){
 
 /* ---------- меню атмосферы у сообщения ---------- */
 function vibeAtMessage(id){
-  const target = document.querySelector(`#msg-list .msg[data-id="${id}"], #reader .rp[data-id="${id}"]`);
+  const target = document.querySelector(`#msg-list .msg[data-id="${esc(id)}"], #reader .rp[data-id="${esc(id)}"]`);
   if(!target) return '';
   let value = '';
   document.querySelectorAll('.vibe-anchor').forEach(a=>{
@@ -384,11 +384,11 @@ function vibeOpenPicker(id){
       <div class="d-note">Тон применяется к обоим экранам — к списку тем и к самому чату.</div>
       <div class="vibe-title">Погодные и сезонные пресеты</div>
       <div class="vibe-presets" id="vibe-presets">
-        ${VIBE_PRESETS.map(x=>`<button data-preset="${x.id}"><span class="vp-emoji">${x.emoji}</span><span><strong>${x.label}</strong><small>${x.hint}</small></span></button>`).join('')}
+        ${VIBE_PRESETS.map(x=>`<button data-preset="${esc(x.id)}"><span class="vp-emoji">${x.emoji}</span><span><strong>${x.label}</strong><small>${x.hint}</small></span></button>`).join('')}
       </div>
       <div class="vibe-title">Собрать своё</div>
       <div class="vibe-fx" id="vibe-fx">
-        ${VIBE_ORDER.map(t=>`<button data-fx="${t}">${VIBE_FX_EMOJI[t]} ${VIBE_FX_LABEL[t]}</button>`).join('')}
+        ${VIBE_ORDER.map(t=>`<button data-fx="${esc(t)}">${VIBE_FX_EMOJI[t]} ${VIBE_FX_LABEL[t]}</button>`).join('')}
       </div>
       <div class="vibe-preview" id="vibe-preview"></div>
       <div class="vibe-ambient">
