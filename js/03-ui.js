@@ -894,6 +894,7 @@ function deleteMessages(ids){
   state.messages = state.messages.filter(m=>!ids.includes(m.id));
   ids.forEach(id=>ui.selected.delete(id));
   persist(); dbDeleteMsgs(ids);
+  if(typeof queueMediaCleanup==='function') queueMediaCleanup(removed);
   if(ui.selectMode) renderComposer();
   renderList();
   undoToast(removed.length===1?'Сообщение удалено':`Удалено сообщений: ${removed.length}`, ()=>{
@@ -1008,7 +1009,9 @@ function deleteTopic(id){
   if(ui.view==='thread' && ui.topicId===id) goGallery();
   state.topics = state.topics.filter(x=>x.id!==id);
   state.messages = state.messages.filter(m=>m.topicId!==id);
-  persist(); dbDeleteTopic(id); renderGrid();
+  persist(); dbDeleteTopic(id);
+  if(typeof queueMediaCleanup==='function') queueMediaCleanup(msgs, [t]);
+  renderGrid();
   undoToast(`Тема «${t.title}» удалена (${msgs.length} сообщ.)`, ()=>{
     state.topics.push(t); state.messages.push(...msgs);
     persist(); dbInsertTopic(t); dbInsertMsgs(msgs);
@@ -1523,6 +1526,7 @@ function wipeAll(){
       const ids = state.topics.map(t=>t.id);
       state.topics = []; state.messages = [];
       persist(); ids.forEach(dbDeleteTopic);
+      if(typeof queueMediaCleanup==='function') queueMediaCleanup(backup.messages, backup.topics);
       if(ui.view==='thread') goGallery(); else renderGallery();
       undoToast('Архив стёрт', ()=>{
         state.topics = backup.topics; state.messages = backup.messages;
@@ -1774,7 +1778,12 @@ function renderDrawer(){
           </ol>
           <div class="field"><label>Project URL</label><input class="input" id="sb-url" placeholder="https://xxxx.supabase.co" value="${esc(creds.url)}"></div>
           <div class="field"><label>anon public key</label><input class="input" id="sb-key" placeholder="eyJhbGciOi…" value="${esc(creds.key)}"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <button class="btn btn-soft btn-sm" id="sb-import">${icon('upload',14)} Импорт конфига</button>
+            <button class="btn btn-soft btn-sm" id="sb-link">${icon('copy',14)} Ссылка-конфиг</button>
+          </div>
           <button class="btn btn-primary" id="sync-on" style="width:100%">${icon('cloud',16)} Подключить облако</button>
+          <div class="d-note">Конфиг хранится только в этом браузере. Ссылка-конфиг содержит anon-ключ — отправляйте её только своему человеку.</div>
           <div style="display:flex;align-items:center;gap:8px;margin-top:14px"><b style="font-size:13px;color:var(--ink2)">SQL-скрипт</b><span style="flex:1"></span><button class="btn btn-soft btn-sm" id="copy-sql">${icon('copy',14)} Скопировать</button></div>
           <pre class="sql thin-scroll">${esc(SQL)}</pre>
           <div class="d-note">Ключ anon публичный по замыслу Supabase, но таблицы и фото закрыты входа по e-mail из списка. Делитесь ссылкой и ключом только вдвоём.</div>`}
@@ -1827,6 +1836,8 @@ function renderDrawer(){
     connectCloud(url, key);
   });
   const cs = $('#copy-sql'); if(cs) cs.addEventListener('click', ()=>copyText(SQL,'SQL скопирован — вставьте в SQL Editor'));
+  const ci = $('#sb-import'); if(ci) ci.addEventListener('click', ()=>importCloudCfgFile());
+  const cl = $('#sb-link'); if(cl) cl.addEventListener('click', ()=>copyCloudCfgLink());
   const lg = $('#sync-login'); if(lg) lg.addEventListener('click', authModal);
   const rf = $('#sync-refresh'); if(rf) rf.addEventListener('click', refreshFromCloud);
   const pu = $('#sync-push'); if(pu) pu.addEventListener('click', ()=>pushLocal(true));

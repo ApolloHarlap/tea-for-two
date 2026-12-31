@@ -45,8 +45,15 @@ const ui = {
 let cloud = { client:null, channel:null, subscribed:false, creds:LS.get(K.cloud, CLOUD_DEFAULTS) };
 
 function persist(){
-  if(window.Media && state) Media.sanitizeState(state);
+  let migratedPublic = 0;
+  if(window.Media && state){
+    if(cloud.client && cloud.userEmail && !cloud.needsLogin && typeof Media.migratePublicState === 'function')
+      migratedPublic = Media.migratePublicState(state);
+    Media.sanitizeState(state);
+  }
   const ok = LS.set(K.data, {v:1, profiles:state.profiles, settings:state.settings, topics:state.topics, messages:state.messages});
+  if(migratedPublic && typeof toast === 'function')
+    toast(`Старые публичные ссылки переведены в приватные: ${migratedPublic}`, {icon:'cloud',dur:7000});
   if(!ok){
     ui.quotaWarned = true;
     if(window.StorageGuard) StorageGuard.fail('localStorage');

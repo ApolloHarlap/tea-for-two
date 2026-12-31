@@ -1316,10 +1316,123 @@ function isLocalMedia(v){
   if(window.Media && Media.isRef(v)) return true;
   if(window.Media && Media.isFile(v)){
     const f = Media.parseFile(v);
-    return !!(f && (isDataImg(f.d) || Media.isRef(f.d)));
+    return !!(f && (/^data:/i.test(String(f.d||'')) || Media.isRef(f.d)));
   }
   return false;
 }
+function mediaErrorText(e){ return String((e && e.message) || e || 'неизвестная ошибка'); }
+function mediaFail(errors, label, error){
+  const item = {label:label, error:mediaErrorText(error)};
+  if(Array.isArray(errors)) errors.push(item); else console.warn('media:', label, error);
+}
+function showMediaErrors(errors, title){
+  if(!errors || !errors.length) return;
+  console.warn('media errors:', errors);
+  const text = errors.slice(0,3).map(e=>e.label + (e.error ? ' — ' + e.error : '')).join(' · ');
+  toast(`${title||'Не удалось отправить в облако'}: ${errors.length}. ${text}`, {icon:'warning',dur:10000});
+}
+const CLEANUP_KEY='tea4two.cleanup';
+let cleanupQueue=LS.get(CLEANUP_KEY,[]);
+if(!Array.isArray(cleanupQueue)) cleanupQueue=[];
+let cleanupBusy=false, cleanupTimer=0;
+function scheduleCleanupTimer(){
+  if(cleanupTimer) clearTimeout(cleanupTimer);
+  cleanupTimer=0;
+  if(!cleanupQueue.length) return;
+  const next=Math.min(...cleanupQueue.map(x=>Number(x.at)||0));
+  cleanupTimer=setTimeout(processMediaCleanup, Math.max(1000, next-Date.now()+200));
+}
+function storagePathOf(v){
+  if(window.Media && Media.isCloudRef(v)) return v.slice(Media.CLOUD.length);
+  const m = String(v||'').match(/\/storage\/v1\/object\/public\/tea-media\/([^?#]+)/i);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+function collectStoragePaths(v, out){
+  if(!v || typeof v!=='string') return;
+  const p = storagePathOf(v);
+  if(p){ out.add(p); return; }
+  if(window.Media && Media.isFile(v)){
+    const f = Media.parseFile(v);
+    if(f) collectStoragePaths(f.d, out);
+  }
+}
+function collectStateStoragePaths(st){
+  const out = new Set();
+  (st.messages || []).forEach(m=>{
+    collectStoragePaths(m.image, out);
+    (m.images || []).forEach(v=>collectStoragePaths(v, out));
+  });
+  (st.topics || []).forEach(t=>{
+    collectStoragePaths(t.cover, out);
+    (t.notes || []).forEach(n=>collectStoragePaths(n.image, out));
+  });
+  return out;
+}
+async function deleteStoragePaths(paths){
+  if(!cloud.client || !paths.length) return {ok:0, failed:[]};
+  const list = [...new Set(paths)].filter(Boolean);
+  let ok = 0, failed = [];
+  for(let i=0;i<list.length;i+=100){
+    const chunk = list.slice(i,i+100);
+    try{
+      const {error} = await cloud.client.storage.from(TEA_BUCKET).remove(chunk);
+      if(error) failed.push(...chunk.map(path=>({path, error:mediaErrorText(error)})));
+      else ok += chunk.length;
+    }catch(e){
+      failed.push(...chunk.map(path=>({path, error:mediaErrorText(e)})));
+    }
+  }
+  return {ok, failed};
+}
+async function processMediaCleanup(){
+  if(cleanupBusy || !cloud.client || cloud.needsLogin || !state || !cleanupQueue.length) return;
+  cleanupBusy = true;
+  try{
+    const now = Date.now();
+    const due = cleanupQueue.filter(x=>x.at<=now);
+    if(!due.length){ scheduleCleanupTimer(); return; }
+    const still = collectStateStoragePaths(state);
+    const targets = due.filter(x=>!still.has(x.path));
+    cleanupQueue = cleanupQueue.filter(x=>x.at>now);
+    LS.set(CLEANUP_KEY, cleanupQueue);
+    if(!targets.length){ scheduleCleanupTimer(); return; }
+    const res = await deleteStoragePaths(targets.map(x=>x.path));
+    if(res.failed.length){
+      const retryAt = Date.now()+60000;
+      res.failed.forEach(f=>cleanupQueue.push({path:f.path, at:retryAt}));
+      LS.set(CLEANUP_KEY, cleanupQueue);
+      console.warn('storage cleanup failed:', res.failed);
+      toast(`Не удалось удалить файлов из Storage: ${res.failed.length}`, {icon:'warning',dur:8000});
+    }
+    scheduleCleanupTimer();
+  } finally {
+    cleanupBusy = false;
+  }
+}
+function queueMediaCleanup(removedMsgs, removedTopics){
+  const paths = new Set();
+  (removedMsgs || []).forEach(m=>{
+    collectStoragePaths(m.image, paths);
+    (m.images || []).forEach(v=>collectStoragePaths(v, paths));
+  });
+  (removedTopics || []).forEach(t=>{
+    collectStoragePaths(t.cover, paths);
+    (t.notes || []).forEach(n=>collectStoragePaths(n.image, paths));
+  });
+  if(!paths.size) return;
+  const at = Date.now()+9000;
+  const map = new Map(cleanupQueue.map(x=>[x.path,x]));
+  paths.forEach(path=>map.set(path,{path,at}));
+  cleanupQueue = [...map.values()];
+  LS.set(CLEANUP_KEY, cleanupQueue);
+  scheduleCleanupTimer();
+}
+const _cloudProceedCleanup=cloudProceed;
+cloudProceed=async function(){
+  const r=await _cloudProceedCleanup.apply(this,arguments);
+  processMediaCleanup();
+  return r;
+};
 async function teaUploadBlob(blob){
   if(!cloud.client) throw new Error('no-cloud');
   const ext=(String(blob.type||'').split('/')[1]||'jpg').replace('jpeg','jpg').replace(/[^a-z0-9]/gi,'')||'jpg';
@@ -1341,32 +1454,67 @@ async function teaUpload(value){
   if(!blob) throw new Error('bad-media');
   return teaUploadBlob(blob);
 }
-async function teaMsgRow(m){
+async function teaMsgRow(m, errors){
   if(isLocalTopic(m.topicId)) return m;
   if(!cloud.client) return m;
   const list=msgImages(m);
   for(let i=0;i<list.length;i++){
     const v=list[i];
+    const owner='сообщение '+(m.id?m.id.slice(0,8):'');
     if(window.Media && Media.isFile(v)){
       const f=Media.parseFile(v);
-      if(f && isLocalMedia(f.d)){ try{ f.d=await teaUpload(f.d); list[i]=Media.fileValue(f); }catch(e){} }
+      if(f && isLocalMedia(f.d)){
+        try{ f.d=await teaUpload(f.d); list[i]=Media.fileValue(f); }
+        catch(e){ mediaFail(errors, `файл «${f.n||'без имени'}» (${owner})`, e); }
+      }
     } else if(isLocalMedia(v)){
-      try{ list[i]=await teaUpload(v); }catch(e){}
+      try{ list[i]=await teaUpload(v); }
+      catch(e){ mediaFail(errors, `фото ${i+1} (${owner})`, e); }
     }
   }
   if(list.length){ m.image=list[0]; if(Array.isArray(m.images)) m.images=list; }
   return m;
 }
 const _dbInsertMsgsStorage=dbInsertMsgs;
-dbInsertMsgs=async function(arr){ for(const m of arr) await teaMsgRow(m); return _dbInsertMsgsStorage(arr); };
+dbInsertMsgs=async function(arr){
+  const errors=[];
+  for(const m of arr) await teaMsgRow(m, errors);
+  const r=await _dbInsertMsgsStorage(arr);
+  showMediaErrors(errors, 'Не удалось загрузить вложения');
+  return r;
+};
 const _dbUpdateMsgStorage=dbUpdateMsg;
-dbUpdateMsg=async function(m){ await teaMsgRow(m); return _dbUpdateMsgStorage(m); };
+dbUpdateMsg=async function(m){
+  const errors=[];
+  await teaMsgRow(m, errors);
+  const r=await _dbUpdateMsgStorage(m);
+  showMediaErrors(errors, 'Не удалось загрузить вложения');
+  return r;
+};
 const _dbInsertTopicStorage=dbInsertTopic;
-dbInsertTopic=async function(t){ await teaTopicRow(t); return _dbInsertTopicStorage(t); };
+dbInsertTopic=async function(t){
+  const errors=[];
+  await teaTopicRow(t, errors);
+  const r=await _dbInsertTopicStorage(t);
+  showMediaErrors(errors, 'Не удалось загрузить обложку');
+  return r;
+};
 const _dbUpdateTopicStorage=dbUpdateTopic;
-dbUpdateTopic=async function(t){ await teaTopicRow(t); return _dbUpdateTopicStorage(t); };
+dbUpdateTopic=async function(t){
+  const errors=[];
+  await teaTopicRow(t, errors);
+  const r=await _dbUpdateTopicStorage(t);
+  showMediaErrors(errors, 'Не удалось загрузить обложку');
+  return r;
+};
 const _dbUpsertTopicsStorage=dbUpsertTopics;
-dbUpsertTopics=async function(arr){ for(const t of arr) await teaTopicRow(t); return _dbUpsertTopicsStorage(arr); };
+dbUpsertTopics=async function(arr){
+  const errors=[];
+  for(const t of arr) await teaTopicRow(t, errors);
+  const r=await _dbUpsertTopicsStorage(arr);
+  showMediaErrors(errors, 'Не удалось загрузить обложки');
+  return r;
+};
 const _sendMessageStorage=sendMessage;
 sendMessage=async function(){
   if(!isLocalTopic(ui.topicId) && cloud.client){
@@ -1380,7 +1528,7 @@ sendMessage=async function(){
   return _sendMessageStorage();
 };
 const _pushLocalStorage=pushLocal;
-pushLocal=async function(f){ await migrateMedia(); return _pushLocalStorage(f); };
+pushLocal=async function(f){ const ok=await migrateMedia(); if(ok===false) return; return _pushLocalStorage(f); };
 
 /* ---------- ФОТОСЕЙФ: локальная копия байтов + полный бэкап ---------- */
 const VAULT_DB='tea-vault', VAULT_STORE='bytes';
@@ -1435,20 +1583,40 @@ document.addEventListener('error',async e=>{
 /* ---------- доводка: фото карточек идей тоже в Storage / сейф / бэкап ---------- */
 
 async function migrateMedia(){
-  if(!cloud.client){ toast('Сначала подключи облако',{icon:'cloud'}); return; }
+  if(!cloud.client){ toast('Сначала подключи облако',{icon:'cloud'}); return false; }
   const jobs=[];
-  state.messages.forEach(m=>{ if(msgImages(m).some(isLocalMedia) && !isLocalTopic(m.topicId)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
+  state.messages.forEach(m=>{
+    if(isLocalTopic(m.topicId) || !msgImages(m).some(isLocalMedia)) return;
+    jobs.push({label:`сообщение ${String(m.id||'').slice(0,8)}`, run:async errors=>{
+      await teaMsgRow(m, errors);
+      if(!errors.length) await _dbUpdateMsgStorage(m);
+    }});
+  });
   state.topics.forEach(t=>{
     const need=isLocalMedia(t.cover)||(Array.isArray(t.notes)&&t.notes.some(n=>isLocalMedia(n.image)));
-    if(need) jobs.push(()=>teaTopicRow(t).then(()=>dbUpdateTopic(t)));
+    if(need) jobs.push({label:`тема «${t.title||'без названия'}»`, run:async errors=>{
+      await teaTopicRow(t, errors);
+      if(!errors.length) await _dbUpdateTopicStorage(t);
+    }});
   });
-  if(!jobs.length){ toast('Все фото уже ссылкой или в Storage',{icon:'check'}); return; }
-  toast('Переношу фото в Storage: '+jobs.length+' шт…',{icon:'upload',dur:6000});
+  if(!jobs.length){ toast('Все фото и файлы уже ссылкой или в Storage',{icon:'check'}); return true; }
+  toast('Переношу вложения в Storage: '+jobs.length+' шт…',{icon:'upload',dur:6000});
   let done=0;
-  for(const j of jobs){ try{ await j(); done++; }catch(e){} }
+  const failed=[];
+  for(const j of jobs){
+    const errors=[];
+    try{
+      await j.run(errors);
+      if(errors.length) failed.push(...errors); else done++;
+    }catch(e){
+      failed.push({label:j.label,error:mediaErrorText(e)});
+    }
+  }
   persist(); renderHeader();
   if(ui.view==='thread') renderList(); else if(ui.view==='gallery') renderGrid(); else if(ui.view==='board') renderIdeaCards();
+  if(failed.length){ showMediaErrors(failed, `Перенесено ${done} из ${jobs.length}; не удалось`); return false; }
   toast('Перенесено: '+done+' из '+jobs.length,{icon:'check',dur:6000}); play('success');
+  return true;
 }
 async function fullBackup(){
   toast('Собираю полный бэкап с фото…',{icon:'download',dur:6000});
@@ -1839,17 +2007,20 @@ document.addEventListener('click', e=>{
   setTimeout(()=>b.click(), 1200);
 }, true);
 /* ---------- фото тем в Storage ---------- */
-async function teaTopicRow(t){
+async function teaTopicRow(t, errors){
   if(!cloud.client) return t;
   const need = isLocalMedia(t.cover) || (Array.isArray(t.notes) && t.notes.some(n => isLocalMedia(n.image)));
   if(!need) return t;
+  const owner = `тема «${t.title||'без названия'}»`;
   if(isLocalMedia(t.cover)){
-    try{ t.cover = await teaUpload(t.cover); }catch(e){}
+    try{ t.cover = await teaUpload(t.cover); }
+    catch(e){ mediaFail(errors, `обложка (${owner})`, e); }
   }
   if(Array.isArray(t.notes)){
     for(const n of t.notes){
       if(isLocalMedia(n.image)){
-        try{ n.image = await teaUpload(n.image); }catch(e){}
+        try{ n.image = await teaUpload(n.image); }
+        catch(e){ mediaFail(errors, `фото заметки (${owner})`, e); }
       }
     }
   }
@@ -2211,26 +2382,80 @@ renderGallery=function(){
   if(tb&&!tb.children.length) tb.style.display='none';
 };
 window.addEventListener('resize',debounce(()=>{ if(ui.view==='gallery') renderGallery(); },220));
-/* ---------- дефолтные creds: новые контексты (PWA) не просят ключи заново ---------- */
-const TEA_DEFAULT_CREDS={
-  url:'https://rinwlgqnqmolvlopzpxh.supabase.co',
-  key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJpbndsZ3FucW1vbHZsb3B6cHhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1ODkyMjUsImV4cCI6MjExMzE2NTIyNX0.ZE1VHOy8CTAIVJHakIW-JOPXDLlO_AFi2yWTfhUjwwY'
-};
-window.addEventListener('load',()=>{
-  let tries=0;
-  const t=setInterval(()=>{
-    tries++;
-    if(cloud.creds&&cloud.creds.url&&cloud.creds.key){ clearInterval(t); return; }
-    if(!window.supabase||!supabase.createClient){ if(tries>40) clearInterval(t); return; }
-    if(!TEA_DEFAULT_CREDS.key||TEA_DEFAULT_CREDS.key.indexOf('ВСТАВЬ')===0){ clearInterval(t); return; }
-    clearInterval(t);
-    cloud.creds={url:TEA_DEFAULT_CREDS.url,key:TEA_DEFAULT_CREDS.key};
-    acctReclient();
-    cloud.client.auth.getSession().then(({data})=>{
-      if(data&&data.session) cloudProceed(false); else authModal();
-    });
-  },300);
-});
+/* ---------- конфиг облака: localStorage, #cfg=... и JSON ---------- */
+function cloudCfgFromObject(obj){
+  if(!obj || typeof obj!=='object') return null;
+  const url=String(obj.url||obj.projectUrl||obj.project_url||'').trim().replace(/\/+$/,'');
+  const key=String(obj.key||obj.anonKey||obj.anon_key||'').trim();
+  if(!/^https:\/\/.+/i.test(url) || key.length<20) return null;
+  return {url,key};
+}
+function cloudCfgFromText(text){
+  const raw=String(text||'').trim();
+  if(!raw) return null;
+  if(raw[0]==='{'){
+    try{ return cloudCfgFromObject(JSON.parse(raw)); }catch(e){ return null; }
+  }
+  let decoded=raw;
+  try{ decoded=decodeURIComponent(raw); }catch(e){}
+  if(decoded[0]==='{'){
+    try{ return cloudCfgFromObject(JSON.parse(decoded)); }catch(e){ return null; }
+  }
+  try{
+    let b64=decoded.replace(/-/g,'+').replace(/_/g,'/');
+    while(b64.length%4) b64+='=';
+    return cloudCfgFromObject(JSON.parse(atob(b64)));
+  }catch(e){ return null; }
+}
+function cloudCfgB64(cfg){
+  return btoa(JSON.stringify(cfg)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function saveCloudCfg(cfg, note){
+  if(!cfg) return false;
+  if(cloud.client && !cloud.needsLogin){
+    toast('Сначала отключите текущее облако, потом импортируйте другой конфиг.',{icon:'warning',dur:7000});
+    return false;
+  }
+  cloud.creds={url:cfg.url,key:cfg.key};
+  LS.set(K.cloud,cloud.creds);
+  const u=$('#sb-url'), k=$('#sb-key');
+  if(u) u.value=cfg.url;
+  if(k) k.value=cfg.key;
+  if(note) toast(note,{icon:'cloud'});
+  if($('#drawer') && $('#drawer').classList.contains('show')) renderDrawer();
+  return true;
+}
+function cloudCfgLink(){
+  const u=$('#sb-url'), k=$('#sb-key');
+  const cfg=cloudCfgFromObject({url:u?u.value:'',key:k?k.value:''}) || cloud.creds;
+  if(!cfg || !cfg.url || !cfg.key) return '';
+  return location.href.split('#')[0]+'#cfg='+cloudCfgB64(cfg);
+}
+function copyCloudCfgLink(){
+  const link=cloudCfgLink();
+  if(!link){ toast('Сначала заполните Project URL и anon public key.',{icon:'warning'}); play('error'); return; }
+  copyText(link,'Ссылка-конфиг скопирована — откройте её на телефоне');
+}
+function importCloudCfgFile(){
+  pickFile('.json,application/json', async f=>{
+    let cfg=null;
+    try{ cfg=cloudCfgFromText(await f.text()); }catch(e){}
+    if(!cfg){ toast('В файле нет корректного конфига: нужны url и key.',{icon:'warning',dur:7000}); play('error'); return; }
+    saveCloudCfg(cfg,'Конфиг облака сохранён — нажмите «Подключить облако»');
+  });
+}
+function cloudCfgFromHash(){
+  const m=location.hash.match(/^#cfg=(.+)$/i);
+  if(!m) return false;
+  const cfg=cloudCfgFromText(m[1]);
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  if(!cfg){ toast('В ссылке нет корректного конфига облака.',{icon:'warning',dur:7000}); play('error'); return false; }
+  saveCloudCfg(cfg,'Конфиг облака сохранён');
+  setTimeout(()=>{ if(!document.querySelector('.scrim') && typeof openDrawer==='function') openDrawer(); },300);
+  return true;
+}
+window.addEventListener('hashchange',()=>{ cloudCfgFromHash(); });
+cloudCfgFromHash();
 /* ---------- импорт ВК-архива: альбомы + комментарии ---------- */
 if(!prefs.vkMap) prefs.vkMap={};
 function vkImportPick(){
