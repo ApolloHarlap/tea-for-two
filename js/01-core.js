@@ -18,7 +18,7 @@ const LS = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
 const K = { data:'tea4two.archive', id:'tea4two.identity', prefs:'tea4two.prefs', cloud:'tea4two.cloud', device:'tea4two.device' };
-const APP_VERSION = '41';
+const APP_VERSION = '42';
 const timeHM = ts => new Date(ts).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const dateShort = ts => new Date(ts).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
 function dayLabel(ts){

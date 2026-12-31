@@ -289,6 +289,7 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .cloud-meta.off{color:var(--amber-ink);background:var(--amber-soft);border-color:var(--amber)}
 .cloud-meta.warn{color:var(--amber-ink);background:var(--amber-soft);border-color:var(--amber)}
 .cloud-meta.error{color:var(--red-ink);background:var(--red-soft);border-color:var(--red)}
+.cloud-meta.checking{color:var(--ink3);background:var(--surface2);border-color:var(--line2)}
 .d-section-chev{display:flex;flex:none;color:var(--ink3);transition:transform .18s ease}
 .d-section-head[aria-expanded="true"] .d-section-chev{transform:rotate(180deg)}
 .d-section-body{padding:2px 0 4px;animation:dSecIn .16s ease}
@@ -317,6 +318,9 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .cloud-status.error{border-color:var(--red);background:var(--red-soft)}
 .cloud-status.error .cloud-status-dot{background:var(--red);color:var(--red)}
 .cloud-status.error b{color:var(--red-ink)}
+.cloud-status.checking{border-color:var(--line2);background:var(--surface2)}
+.cloud-status.checking .cloud-status-dot{background:var(--amber);color:var(--amber)}
+.cloud-status.checking b{color:var(--ink)}
 .cloud-check-btn{flex:none;align-self:center;padding:7px 10px;font-size:12.5px}
 @media (max-width:760px){
   .drawer-head{padding:14px 16px}

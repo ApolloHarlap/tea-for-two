@@ -55,6 +55,7 @@ async function connectCloud(url, key, silent=false){
   if(ui.connecting) return;
   ui.connecting = true;
   cloudDown = false;
+  cloudProbeErrors = 0;
   const btn=$('#sync-on'); if(btn){btn.disabled=true;btn.innerHTML=icon('refresh',16)+' Подключаю…';}
   try{
     if(cloud.channel&&cloud.client){try{cloud.client.removeChannel(cloud.channel);}catch(e){}}
@@ -71,6 +72,7 @@ async function connectCloud(url, key, silent=false){
 }catch(e){
   cloud.client=null;
   cloudDown=true;
+  cloudProbeErrors=0;
   if(typeof markCloudCheck==='function') markCloudCheck(false);
   let msg='Не удалось подключиться.';
   const em=String(e.message||'');
@@ -94,7 +96,7 @@ async function cloudProceed(silent=false){
   if(test.error)throw test.error;
   const {data:{session}}=await client.auth.getSession();
   cloud.userEmail=(session&&session.user&&session.user.email)||''; cloud.needsLogin=false;
-  cloudDown=false;
+  cloudDown=false; cloudProbeErrors=0;
   if(typeof markCloudCheck==='function') markCloudCheck(true);
   const [rt,rm,rp]=await Promise.all([client.from('topics').select('*').order('sort'),client.from('messages').select('*').order('ts'),client.from('profiles').select('*')]);
   if(rt.error)throw rt.error; if(rm.error)throw rm.error;
@@ -371,6 +373,7 @@ function disconnectCloud(){
   if(cloud.channel && cloud.client){ try{ cloud.client.removeChannel(cloud.channel); }catch(e){} }
   cloud = {client:null, channel:null, subscribed:false, creds:null, needsLogin:false, userEmail:''};
   cloudDown=false;
+  cloudProbeErrors=0;
   if(typeof cloudCheckBusy!=='undefined') cloudCheckBusy=false;
   LS.del(K.cloud);
   ui.onlineFriends = {};
