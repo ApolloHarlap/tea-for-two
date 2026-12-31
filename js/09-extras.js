@@ -1310,7 +1310,7 @@ function acctReclient(){
   ensureAcctWrap();
   if(cloud.channel&&cloud.client){ try{ cloud.client.removeChannel(cloud.channel); }catch(e){} }
   cloud.client=supabase.createClient(cloud.creds.url,cloud.creds.key);
-  cloud.channel=null; cloud.subscribed=false; cloudDown=false;
+  cloud.channel=null; cloud.subscribed=false; cloudDown=false; cloudProbeErrors=0;
 }
 function acctMigrate(){
   if(acctActive()) return;
@@ -1953,6 +1953,7 @@ function markCloudCheck(ok){
 }
 function cloudStatusInfo(){
   const when=cloudCheckLabel();
+  if(cloudCheckBusy) return {tone:'checking',title:'Проверяю связь…',detail:`${when}. Ждём ответ облака.`,canCheck:!!cloud.client&&!cloud.needsLogin};
   if(cloudDown) return {tone:'error',title:'Ошибка подключения',detail:cloud.client?`${when}. Архив локально, очередь ждёт связи.`:`${when}. Проверьте URL, ключ и сеть.`,canCheck:!!cloud.client&&!cloud.needsLogin};
   if(!cloud.client){
     const saved=cloudCfgFromObject(cloud.creds);
@@ -1980,26 +1981,44 @@ function renderCloudStatus(){
   const meta=document.querySelector('[data-sec-toggle="cloud"] .d-section-meta');
   if(meta){ meta.className='d-section-meta cloud-meta '+s.tone; meta.innerHTML='<i></i>'+esc(s.title); }
 }
-async function checkCloudStatus(){
+async function checkCloudStatus(opts={}){
   if(cloudCheckBusy) return;
-  if(!cloud.client){ toast('Сначала подключите облако',{icon:'cloud'}); return; }
-  if(cloud.needsLogin){ toast('Сначала войдите в облако',{icon:'cloud'}); return; }
+  if(!cloud.client){ if(!opts.silent) toast('Сначала подключите облако',{icon:'cloud'}); return; }
+  if(cloud.needsLogin){ if(!opts.silent) toast('Сначала войдите в облако',{icon:'cloud'}); return; }
+  const silent=!!opts.silent;
   cloudCheckBusy=true; renderCloudStatus();
   try{
     const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000));
     const r=await Promise.race([cloud.client.from('profiles').select('id').limit(1),timeout]);
     if(r.error) throw r.error;
-    cloudDown=false; markCloudCheck(true);
-    toast('Облако отвечает — всё на связи',{icon:'cloud'});
+    cloudDown=false; cloudProbeErrors=0; markCloudCheck(true);
+    if(!silent) toast('Облако отвечает — всё на связи',{icon:'cloud'});
   }catch(e){
-    cloudDown=true; markCloudCheck(false);
-    toast('Облако не отвечает: '+String((e&&e.message)||e).slice(0,80),{icon:'cloud',dur:7000});
-    play('error');
+    if(!silent){
+      cloudDown=true; cloudProbeErrors=0; markCloudCheck(false);
+      toast('Облако не отвечает: '+String((e&&e.message)||e).slice(0,80),{icon:'cloud',dur:7000});
+      play('error');
+    } else {
+      cloudProbeErrors++;
+      if(cloudDown) markCloudCheck(false);
+    }
   }finally{
     cloudCheckBusy=false;
     renderCloudStatus(); renderHeader(); renderFooter();
     if(typeof renderOfflineBadge==='function') renderOfflineBadge();
   }
+}
+let cloudCheckAutoTimer=null;
+function maybeCheckCloudStatus(){
+  if(!cloud.client || cloud.needsLogin || !cloud.userEmail) return;
+  const sec=document.getElementById('sec-cloud');
+  if(!sec || sec.hidden) return;
+  const at=Number(prefs.cloudCheckAt)||0;
+  if(!cloudDown && Date.now()-at<15000) return;
+  clearTimeout(cloudCheckAutoTimer);
+  cloudCheckAutoTimer=setTimeout(()=>{
+    if($('#drawer') && $('#drawer').classList.contains('show')) checkCloudStatus({silent:true});
+  },180);
 }
 function wdStatus(){ if($('#cloud-status-card')) renderCloudStatus(); }
 document.addEventListener('click',e=>{
@@ -2021,7 +2040,7 @@ function wdDown(){
 function wdUp(){
   wdStep=0;
   const wasDown=cloudDown;
-  cloudDown=false; markCloudCheck(true);
+  cloudDown=false; cloudProbeErrors=0; markCloudCheck(true);
   if(wasDown){
     if(pollMode && !pollTimer){ pollTimer=setInterval(pollTick,5000); }
     else if(!cloud.subscribed && !pollMode){ pollMode=true; pollTimer=setInterval(pollTick,5000); renderHeader(); }
@@ -2033,12 +2052,16 @@ function wdUp(){
 function wdSchedule(){ clearTimeout(wdTimer); wdTimer=setTimeout(wdProbe, cloudDown?WD_STEPS[wdStep]:5000); }
 function wdProbe(){
   if(window.__tourActive){ wdSchedule(); return; }
-  if(!cloud.client || wdProbing){ wdSchedule(); return; }
+  if(!cloud.client || cloud.needsLogin || !cloud.userEmail || wdProbing){ wdSchedule(); return; }
   wdProbing=true;
   const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('wd timeout')),8000));
   Promise.race([cloud.client.from('profiles').select('id').limit(1), timeout])
     .then(r=>{ if(r.error) throw r.error; wdUp(); })
-    .catch(()=>{ wdDown(); })
+    .catch(()=>{
+      cloudProbeErrors++;
+      if(cloudDown || cloudProbeErrors>=2) wdDown();
+      else if($('#cloud-status-card')) renderCloudStatus();
+    })
     .finally(()=>{ wdProbing=false; wdSchedule(); });
 }
 wdSchedule();
@@ -2527,7 +2550,7 @@ function saveCloudCfg(cfg, note, opts={}){
   }
   if(cloud.client && opts.force && typeof disconnectCloud==='function') disconnectCloud();
   window.__teaCfgPending=null;
-  cloudDown=false;
+  cloudDown=false; cloudProbeErrors=0;
   cloud.creds={url:cfg.url,key:cfg.key};
   LS.set(K.cloud,cloud.creds);
   const u=$('#sb-url'), k=$('#sb-key');
@@ -2557,7 +2580,7 @@ function clearCloudCfg(){
       if(cloud.client && typeof cloudLogout==='function') await cloudLogout();
       else if(cloud.client && typeof disconnectCloud==='function') disconnectCloud();
       window.__teaCfgPending=null;
-      cloudDown=false;
+      cloudDown=false; cloudProbeErrors=0;
       cloud.creds={url:'',key:''};
       LS.del(K.cloud);
       const u=$('#sb-url'), k=$('#sb-key');

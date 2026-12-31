@@ -45,6 +45,7 @@ const ui = {
 };
 let cloud = { client:null, channel:null, subscribed:false, creds:LS.get(K.cloud, CLOUD_DEFAULTS) };
 let cloudDown = false;
+let cloudProbeErrors = 0;
 
 function persist(){
   let migratedPublic = 0;

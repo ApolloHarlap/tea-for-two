@@ -1732,7 +1732,7 @@ function syncDrawerViewport(){
   const vv=window.visualViewport;
   d.style.height = (vv && d.classList.contains('show')) ? Math.round(vv.height)+'px' : '';
 }
-function openDrawer(){ renderDrawer(); $('#drawer').classList.add('show'); $('#drawer-scrim').classList.add('show'); syncDrawerViewport(); }
+function openDrawer(){ renderDrawer(); $('#drawer').classList.add('show'); $('#drawer-scrim').classList.add('show'); syncDrawerViewport(); if(typeof maybeCheckCloudStatus==='function') maybeCheckCloudStatus(); }
 function closeDrawer(){ $('#drawer').classList.remove('show'); $('#drawer-scrim').classList.remove('show'); syncDrawerViewport(); }
 if(window.visualViewport){
   window.visualViewport.addEventListener('resize', syncDrawerViewport);
@@ -1754,6 +1754,7 @@ function toggleDrawerSection(id, btn){
   if(id === 'cloud'){
     const actions = $('#drawer-actions');
     if(actions) actions.hidden = !open || !!cloud.client;
+    if(open && typeof maybeCheckCloudStatus==='function') maybeCheckCloudStatus();
   }
 }
 
