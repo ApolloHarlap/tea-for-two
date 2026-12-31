@@ -1,12 +1,15 @@
 /* ---------- маршрут к облаку: напрямую или через курьера Cloudflare ---------- */
 const CLOUD_PROXY_BASE = 'https://tea-proxy.mukuro-ananas69-96.workers.dev';
-const CLOUD_DIRECT_HOST = 'rinwlgqnqmolvlopzpxh.supabase.co';
 let cloudRoute = 'direct';
 const _origFetch = window.fetch.bind(window);
+function cloudHost(){
+  try{ return new URL((cloud.creds && cloud.creds.url) || '').host; }catch(e){ return ''; }
+}
 function rewriteCloud(input){
   try{
     const u = typeof input === 'string' ? input : (input && input.url) || '';
-    if (cloudRoute === 'proxy' && u.includes(CLOUD_DIRECT_HOST)) return u.replace('https://' + CLOUD_DIRECT_HOST, CLOUD_PROXY_BASE);
+    const host = cloudHost();
+    if (cloudRoute === 'proxy' && host && u.includes(host)) return u.replace('https://' + host, CLOUD_PROXY_BASE);
   }catch(e){}
   return input;
 }
@@ -16,9 +19,11 @@ window.fetch = function(input, init){
   return _origFetch(r, init);
 };
 (async () => {
+  const host = cloudHost();
+  if(!host) return;
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
   try{
-    await _origFetch('https://' + CLOUD_DIRECT_HOST + '/rest/v1/', { method: 'HEAD', signal: ctl.signal });
+    await _origFetch('https://' + host + '/rest/v1/', { method: 'HEAD', signal: ctl.signal });
     cloudRoute = 'direct';
   }catch(e){
     cloudRoute = 'proxy';

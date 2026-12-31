@@ -293,6 +293,30 @@
     return st;
   }
 
+  function migratePublicState(st){
+    if(!st) return 0;
+    let moved = 0;
+    const fix = v => {
+      const pub = publicTeaPath(v);
+      if(pub){ moved++; return CLOUD + pub; }
+      if(isFile(v)){
+        const f = parseFile(v);
+        const pubD = f ? publicTeaPath(f.d) : '';
+        if(pubD){ f.d = CLOUD + pubD; moved++; return fileValue(f); }
+      }
+      return v;
+    };
+    (st.messages || []).forEach(m => {
+      m.image = fix(m.image);
+      if(Array.isArray(m.images)) m.images = m.images.map(fix);
+    });
+    (st.topics || []).forEach(t => {
+      t.cover = fix(t.cover);
+      (t.notes || []).forEach(n => { n.image = fix(n.image); });
+    });
+    return moved;
+  }
+
   async function primeState(st){
     if(!st) return;
     const values = [...new Set(collectValues(st))];
@@ -390,7 +414,7 @@
   window.Media = {
     REF, CLOUD, BLANK, isRef, isCloudRef, isData, isFile, parseFile, fileValue,
     storeDataUrl, storeValue, refForDataUrl, resolve, src, getBlob, toDataUrl,
-    migrateState, sanitizeState, primeState, inlineState, scheduleRerender,
+    migrateState, sanitizeState, migratePublicState, primeState, inlineState, scheduleRerender,
     get enabled(){ return enabled; }
   };
   window.StorageGuard = StorageGuard;
