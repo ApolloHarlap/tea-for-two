@@ -132,7 +132,7 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .ti-body .desc{font-size:14px;color:var(--ink2);margin-bottom:14px}
 .ti-stats{display:grid;gap:8px;font-size:13.5px;font-weight:700;color:var(--ink2);margin-bottom:14px}
 .ti-stats div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line);padding-bottom:7px}
-.ti-stats b{color:var(--caramel);font-variant-numeric:tabular-nums}
+.ti-stats b{color:var(--caramel2);font-variant-numeric:tabular-nums}
 .ti-people{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
 .ti-person{display:flex;align-items:center;gap:9px;font-weight:800;font-size:14px}
 .ti-person .who{color:var(--aci)}
@@ -352,7 +352,7 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .id-card .ava{width:56px;height:56px;font-size:28px;background:var(--overlay)}
 footer{max-width:1180px;margin:0 auto;padding:8px clamp(12px,3vw,28px) 34px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
   color:var(--ink3);font-size:13px;font-weight:700}
-footer button{color:var(--caramel);font-weight:800;text-decoration:underline dotted}
+footer button{color:var(--caramel2);font-weight:800;text-decoration:underline dotted}
 /* ============ АДАПТИВ ============ */
 @media (max-width:1020px){.grid{grid-template-columns:repeat(2,1fr)}.thread-cols{grid-template-columns:240px 1fr}}
 @media (max-width:760px){

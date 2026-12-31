@@ -106,7 +106,8 @@ const artHTML = k => `<div class="art">${ART[k]||ART.tea}</div>`;
 function coverHTML(cover, cls=''){
   if(!cover) return artHTML('tea');
   if(cover.startsWith('art:')) return artHTML(cover.slice(4));
-  return `<img class="cover-img ${cls}" src="${esc(cover)}" alt="" loading="lazy">`;
+  const src = window.Media ? Media.src(cover) : cover;
+  return `<img class="cover-img ${cls}" src="${esc(src)}" data-media-src="${esc(cover)}" alt="" loading="lazy">`;
 }
 
 /* ---------- цвета авторов ---------- */

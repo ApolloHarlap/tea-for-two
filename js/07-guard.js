@@ -16,7 +16,7 @@ const nbPut=v=>NB.tx('readwrite',s=>s.put(v));
 const nbDel=id=>NB.tx('readwrite',s=>s.delete(id));
 function nightlyCfg(){ return state.settings.nightly || (state.settings.nightly={enabled:true,hour:4,download:false,lastRun:0,lastChange:0}); }
 const _persistOrig=persist;
-persist=function(){ nightlyCfg().lastChange=Date.now(); _persistOrig(); };
+persist=function(){ nightlyCfg().lastChange=Date.now(); return _persistOrig(); };
 function nbBoundary(){ const n=nightlyCfg(); const b=new Date(); b.setHours(n.hour,0,0,0); if(b.getTime()>Date.now()) b.setDate(b.getDate()-1); return b.getTime(); }
 async function nightlyRun(reason){
   const n=nightlyCfg();
@@ -44,7 +44,7 @@ async function renderNightlyList(){
     ${icon('moon',14)}<b>Ночные копии</b><span class="cnt">${all.length}</span>
     <small>${last?'последняя: '+stamp(last.at)+' · '+last.counts.m+' сообщ.':'снимков пока нет'}</small>
     <span class="nb-chev">${icon(prefs.nbOpen?'up':'down',14)}</span></button>`;
-  const items=all.length?all.map(s=>`<div class="snap-row"><span class="inf"><b>${stamp(s.at)} · ${esc(s.reason)}</b><small>${s.counts.t} тем · ${s.counts.m} сообщ.</small></span><button class="btn btn-soft btn-sm" data-nb-dl="${s.id}">${icon('download',13)}</button><button class="btn btn-soft btn-sm" data-nb-rs="${s.id}">Восстановить</button></div>`).join(''):'<div class="d-note">Снимков пока нет — первый появится в ближайший час копии или по кнопке «Копия сейчас».</div>';
+  const items=all.length?all.map(s=>`<div class="snap-row"><span class="inf"><b>${stamp(s.at)} · ${esc(s.reason)}</b><small>${s.counts.t} тем · ${s.counts.m} сообщ.</small></span><button class="btn btn-soft btn-sm" data-nb-dl="${esc(s.id)}">${icon('download',13)}</button><button class="btn btn-soft btn-sm" data-nb-rs="${esc(s.id)}">Восстановить</button></div>`).join(''):'<div class="d-note">Снимков пока нет — первый появится в ближайший час копии или по кнопке «Копия сейчас».</div>';
   box.innerHTML=head+`<div class="nb-items" ${prefs.nbOpen?'':'hidden'}>${items}</div>`;
   box.querySelector('[data-nb-toggle]').addEventListener('click',()=>{ prefs.nbOpen=!prefs.nbOpen; LS.set(K.prefs,prefs); renderNightlyList(); });
   box.querySelectorAll('[data-nb-dl]').forEach(b=>b.addEventListener('click',()=>{ const s=all.find(x=>x.id===b.dataset.nbDl); if(s) downloadBlob(new Blob([JSON.stringify({app:'tea-for-two',version:1,exportedAt:s.at,profiles:s.data.profiles,topics:s.data.topics,messages:s.data.messages},null,2)],{type:'application/json'}),`tea-copy-${s.day}.json`); }));

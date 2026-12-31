@@ -30,7 +30,7 @@ const xhsById = id => xhsList().find(e => e.id === id);
 
 function emojiPanelHTML(){
   const base = BASE_EMOJIS.map(e =>
-    `<button type="button" class="ep-btn" data-emoji-pick="${e.ch}" title="${esc(e.label)}" aria-label="${esc(e.label)}"><img src="${esc(BASE_SRC(e))}" alt="${e.ch}" loading="lazy"></button>`
+    `<button type="button" class="ep-btn" data-emoji-pick="${esc(e.ch)}" title="${esc(e.label)}" aria-label="${esc(e.label)}"><img src="${esc(BASE_SRC(e))}" alt="${e.ch}" loading="lazy"></button>`
   ).join('');
   const xhs = xhsList().map(e =>
     `<button type="button" class="ep-btn ep-xhs" data-emoji-pick=":xhs:${esc(e.id)}:" title="${esc(e.label)}" aria-label="${esc(e.label)}"><img src="${esc(e.src)}" alt="${esc(e.label)}" loading="lazy"></button>`
@@ -305,12 +305,18 @@ function stickerPickFiles(){
   document.body.appendChild(inp);
   inp.click();
 }
-function sendSticker(st){
+async function sendSticker(st){
   if(!st || !st.dataUrl) return;
   if(ui.view !== 'thread' || !ui.topicId){ toast('Откройте тему, чтобы отправить стикер', { icon:'chat' }); return; }
-  const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body:'', image:st.dataUrl, sticker:true, ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
+  if(window.StorageGuard && !(await StorageGuard.ensure(0))) return;
+  let image = st.dataUrl;
+  if(window.Media){
+    try{ image = await Media.storeDataUrl(st.dataUrl, {name:st.name||'sticker', type:'image/png'}); }
+    catch(e){ if(window.StorageGuard) StorageGuard.fail('media'); return; }
+  }
+  const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body:'', image, sticker:true, ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
   state.messages.push(m);
-  persist();
+  if(!persist()){ state.messages = state.messages.filter(x => x.id !== m.id); return; }
   dbInsertMsgs([m]);
   if(typeof checkCanon === 'function') checkCanon(m);
   ui.replyTo = null;

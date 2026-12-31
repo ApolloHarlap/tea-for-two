@@ -341,9 +341,25 @@ function setPinState(id,s){
   if(!s) delete t.pins[id]; else t.pins[id]={s:s,o:cur.o||Date.now()};
   persist(); dbUpdateTopic(t); renderBoard(); syncBoardToggle(); play(s==='pin'?'pop':'ui');
 }
-function downloadAtt(m){
+async function downloadAtt(m){
   const v=m.image||'';
-  if(isFileAtt(v)){ const f=fileMeta(v); if(!f) return; const a=document.createElement('a'); a.href=f.d; a.download=f.n||'file'; document.body.appendChild(a); a.click(); a.remove(); return; }
+  if(isFileAtt(v)){
+    const f=fileMeta(v); if(!f) return;
+    if(window.Media){
+      const blob=await Media.getBlob(f.d);
+      if(blob){ downloadBlob(blob, f.n||'file'); return; }
+    }
+    if(String(f.d||'').startsWith('data:')){
+      const a=document.createElement('a'); a.href=f.d; a.download=f.n||'file';
+      document.body.appendChild(a); a.click(); a.remove(); return;
+    }
+    if(/^https?:/i.test(String(f.d||''))){ window.open(f.d,'_blank','noopener'); return; }
+    return;
+  }
+  if(window.Media && (Media.isRef(v)||Media.isCloudRef(v)||/^https?:/i.test(v))){
+    const blob=await Media.getBlob(v);
+    if(blob){ downloadBlob(blob,'photo.jpg'); return; }
+  }
   if(v.startsWith('art:')){ downloadBlob(new Blob([ART[v.slice(4)]||''],{type:'image/svg+xml'}),'oblozhka.svg'); return; }
   if(v.startsWith('data:')){ const a=document.createElement('a'); a.href=v; a.download='photo.jpg'; document.body.appendChild(a); a.click(); a.remove(); return; }
   window.open(v,'_blank','noopener');
@@ -352,54 +368,68 @@ function fileCardHTML(m){
   const f=fileMeta(m.image)||{n:'файл',s:0};
   return `<div class="file-card"><span class="fc-ico">${icon('file',20)}<i>${esc(fileExt(f.n))}</i></span>
     <span class="fc-meta"><b>${esc(f.n)}</b><small>${esc(humanSize(f.s))}</small></span>
-    <button class="btn btn-soft btn-sm" data-action="file-dl" data-id="${m.id}">${icon('download',14)} Скачать</button></div>`;
+    <button class="btn btn-soft btn-sm" data-action="file-dl" data-id="${esc(m.id)}">${icon('download',14)} Скачать</button></div>`;
+}
+function readFileDataUrl(file){
+  return new Promise((resolve, reject)=>{
+    const r=new FileReader();
+    r.onload=()=>resolve(String(r.result));
+    r.onerror=()=>reject(r.error || new Error('read'));
+    r.readAsDataURL(file);
+  });
 }
 async function attachDoc(file){
   if(!file) return;
   if(file.size>2*1024*1024){ toast('Файл больше 2 МБ — лучше поделиться ссылкой.',{icon:'file'}); play('error'); return; }
+  if(window.StorageGuard && !(await StorageGuard.ensure(file.size))) return;
   if(cloud.client && file.size>600*1024) toast('Файл крупный: у подруги он может появиться только после «Обновить из облака».',{icon:'cloud',dur:6500});
-  const r=new FileReader();
-  r.onload=()=>{ ui.attach='file:'+JSON.stringify({n:file.name,t:file.type||'application/octet-stream',s:file.size,d:String(r.result)}); ui.attachs=[]; renderAttach(); play('pop'); };
-  r.onerror=()=>{ toast('Не удалось прочитать файл.',{icon:'file'}); play('error'); };
-  r.readAsDataURL(file);
+  try{
+    let d=await readFileDataUrl(file);
+    if(window.Media) d=await Media.storeDataUrl(d, {name:file.name, type:file.type});
+    ui.attach='file:'+JSON.stringify({n:file.name,t:file.type||'application/octet-stream',s:file.size,d}); ui.attachs=[]; renderAttach(); play('pop');
+  }catch(e){
+    if(window.StorageGuard) StorageGuard.fail('media');
+    else toast('Не удалось прочитать файл.',{icon:'file'});
+    play('error');
+  }
 }
 function tileHTML(x){
   const m=x.m, p=P(m.author), sel=boardSel.has(m.id);
   let thumb;
   if(x.kind==='text'){
     const preview=oneLine(m.body||'',60);
-    thumb=`<button class="pb-text" data-action="board-jump" data-id="${m.id}" title="Перейти к сообщению"><span>${esc(preview)}</span><small>${esc(p.emoji)} ${esc(p.name)} · ${timeHM(m.ts)}</small></button>`;
+    thumb=`<button class="pb-text" data-action="board-jump" data-id="${esc(m.id)}" title="Перейти к сообщению"><span>${esc(preview)}</span><small>${esc(p.emoji)} ${esc(p.name)} · ${timeHM(m.ts)}</small></button>`;
   } else if(x.kind==='file'){
     const f=fileMeta(m.image)||{n:'файл'};
-    thumb=`<button class="pb-file" data-action="file-dl" data-id="${m.id}" title="Скачать ${esc(f.n)}">${icon('file',22)}<i>${esc(fileExt(f.n))}</i></button>`;
+    thumb=`<button class="pb-file" data-action="file-dl" data-id="${esc(m.id)}" title="Скачать ${esc(f.n)}">${icon('file',22)}<i>${esc(fileExt(f.n))}</i></button>`;
   } else if(x.kind==='art'){
-    const lb=m.sticker?'':` data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
+    const lb=m.sticker?'':` data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
     thumb=`<button class="pb-thumb"${lb}>${ART[m.image.slice(4)]||''}</button>`;
   } else {
     const imgs=msgImages(m);
     if(imgs.length>1 && !m.sticker){
       const open=boardAlbums.has(m.id), first=imgs[0];
-      const cover=first.startsWith('art:')?artHTML(first.slice(4)):`<img src="${esc(first)}" alt="" loading="lazy">`;
+      const cover=first.startsWith('art:')?artHTML(first.slice(4)):`<img src="${esc(window.Media ? Media.src(first) : first)}" alt="" loading="lazy">`;
       thumb=`<div class="pb-album">
-        <button class="pb-album-cover" data-action="board-album-toggle" data-id="${m.id}" title="${open?'Свернуть альбом':'Развернуть альбом'}">${cover}<span class="pb-album-count">${icon('image',11)} ${imgs.length}</span></button>
-        <button class="pb-album-expand" data-action="board-album-toggle" data-id="${m.id}">${icon(open?'up':'down',13)} ${open?'Свернуть альбом':'Развернуть альбом'}</button>
-        <div class="pb-album-grid"${open?'':' hidden'}>${imgs.map((src,i)=>`<button class="pb-album-thumb" data-action="lightbox" data-mid="${m.id}" data-src="${esc(src)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}" title="Фото ${i+1} из ${imgs.length}">${src.startsWith('art:')?artHTML(src.slice(4)):`<img src="${esc(src)}" alt="" loading="lazy">`}</button>`).join('')}</div>
+        <button class="pb-album-cover" data-action="board-album-toggle" data-id="${esc(m.id)}" title="${open?'Свернуть альбом':'Развернуть альбом'}">${cover}<span class="pb-album-count">${icon('image',11)} ${imgs.length}</span></button>
+        <button class="pb-album-expand" data-action="board-album-toggle" data-id="${esc(m.id)}">${icon(open?'up':'down',13)} ${open?'Свернуть альбом':'Развернуть альбом'}</button>
+        <div class="pb-album-grid"${open?'':' hidden'}>${imgs.map((src,i)=>`<button class="pb-album-thumb" data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}" title="Фото ${i+1} из ${imgs.length}">${src.startsWith('art:')?artHTML(src.slice(4)):`<img src="${esc(window.Media ? Media.src(src) : src)}" alt="" loading="lazy">`}</button>`).join('')}</div>
       </div>`;
     } else {
-      const lb=m.sticker?'':` data-action="lightbox" data-mid="${m.id}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
-      thumb=`<button class="pb-thumb"${lb}><img src="${esc(m.image)}" alt="" loading="lazy"></button>`;
+      const lb=m.sticker?'':` data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(m.image)}" data-cap="${esc(p.name)} · ${stamp(m.ts)}"`;
+      thumb=`<button class="pb-thumb"${lb}><img src="${esc(window.Media ? Media.src(m.image) : m.image)}" alt="" loading="lazy"></button>`;
     }
   }
   const albumCls = x.kind==='image' && msgImages(m).length>1 && !m.sticker ? ' pb-album-tile' : '';
-  return `<div class="pb-tile ${x.st==='pin'?'pinned':''} ${x.st==='hide'?'hidden':''} ${sel?'sel':''}${albumCls}" data-mid="${m.id}" ${x.st==='pin'?'draggable="true"':''}>
-    <span class="pb-check" data-action="board-sel" data-id="${m.id}">${sel?icon('check',12):''}</span>
+  return `<div class="pb-tile ${x.st==='pin'?'pinned':''} ${x.st==='hide'?'hidden':''} ${sel?'sel':''}${albumCls}" data-mid="${esc(m.id)}" ${x.st==='pin'?'draggable="true"':''}>
+    <span class="pb-check" data-action="board-sel" data-id="${esc(m.id)}">${sel?icon('check',12):''}</span>
     ${x.st==='pin'?`<span class="pb-badge">${icon('pin',11)}</span>`:''}
     ${thumb}
     <div class="pb-acts">
-      <button class="mini-btn ${x.st==='pin'?'on':''}" data-action="board-pin" data-id="${m.id}" title="${x.st==='pin'?'Открепить':'Закрепить на доске'}">${icon('pin',13)}</button>
-      <button class="mini-btn ${x.st==='hide'?'on':''}" data-action="board-hide" data-id="${m.id}" title="${x.st==='hide'?'Вернуть на доску':'Скрыть с доски — останется в сообщении'}">${icon(x.st==='hide'?'eye':'eyeOff',13)}</button>
-      <button class="mini-btn" data-action="board-jump" data-id="${m.id}" title="Перейти к сообщению">${icon('reply',13)}</button>
-      <button class="mini-btn" data-action="file-dl" data-id="${m.id}" title="Скачать">${icon('download',13)}</button>
+      <button class="mini-btn ${x.st==='pin'?'on':''}" data-action="board-pin" data-id="${esc(m.id)}" title="${x.st==='pin'?'Открепить':'Закрепить на доске'}">${icon('pin',13)}</button>
+      <button class="mini-btn ${x.st==='hide'?'on':''}" data-action="board-hide" data-id="${esc(m.id)}" title="${x.st==='hide'?'Вернуть на доску':'Скрыть с доски — останется в сообщении'}">${icon(x.st==='hide'?'eye':'eyeOff',13)}</button>
+      <button class="mini-btn" data-action="board-jump" data-id="${esc(m.id)}" title="Перейти к сообщению">${icon('reply',13)}</button>
+      <button class="mini-btn" data-action="file-dl" data-id="${esc(m.id)}" title="Скачать">${icon('download',13)}</button>
     </div>
   </div>`;
 }
@@ -432,7 +462,7 @@ function renderBoard(){
         <button class="chip ${filt==='pin'?'active':''}" data-action="board-filter" data-f="pin">${icon('pin',12)} Закреп<span class="n">${nPin}</span></button>
         <button class="chip ${filt==='hide'?'active':''}" data-action="board-filter" data-f="hide">${icon('eyeOff',12)} Скрытые<span class="n">${nHide}</span></button>
       </div>
-      <select class="select" id="pb-type" style="padding:7px 30px 7px 11px;font-size:13px">
+      <select class="select" id="pb-type" aria-label="Тип медиа на доске" style="padding:7px 30px 7px 11px;font-size:13px">
         <option value="all" ${type==='all'?'selected':''}>Все типы</option>
         <option value="image" ${type==='image'?'selected':''}>Фото</option>
         <option value="art" ${type==='art'?'selected':''}>Рисованные арты</option>
@@ -727,7 +757,7 @@ function memCard(m){
   return `<div class="mem-card">
     <div class="mem-top"><b>${esc(t?t.title:'Без темы')}</b><small>${esc(p.emoji)} ${esc(p.name)} · ${stamp(m.ts)}</small></div>
     <div class="mem-body">${esc(oneLine(m.body||(m.image?'[изображение]':''),220))}</div>
-    <div class="mem-acts"><button class="btn btn-soft btn-sm" data-action="mem-open" data-id="${m.topicId}" data-mid="${m.id}">${icon('reply',14)} Открыть</button></div>
+    <div class="mem-acts"><button class="btn btn-soft btn-sm" data-action="mem-open" data-id="${esc(m.topicId)}" data-mid="${esc(m.id)}">${icon('reply',14)} Открыть</button></div>
   </div>`;
 }
 function memPool(){ return state.messages.filter(m=>m.body||m.image); }
@@ -803,7 +833,7 @@ function openTopicHub(){
         <div class="hub-title">${esc(t.title)}</div>
         <div class="hub-meta">${stage?`<span class="hub-stage ${t.stage==='fic'?'fic':''}">${stage}</span> · `:''}${fmt(mm.length)} сообщений${cards?` · ${fmt(cards)} карточек`:''}</div>
       </div>
-      <button class="btn btn-soft btn-sm hub-edit" data-action="edit-topic" data-id="${t.id}" aria-label="Изменить тему: название, обложка, описание">${icon('edit',15)} Изменить</button>
+      <button class="btn btn-soft btn-sm hub-edit" data-action="edit-topic" data-id="${esc(t.id)}" aria-label="Изменить тему: название, обложка, описание">${icon('edit',15)} Изменить</button>
       <button class="icon-btn hub-close" data-action="hub-close" aria-label="Закрыть меню">${icon('x',18)}</button>
     </div>
     <div class="hub-section">Материалы</div>
@@ -820,8 +850,8 @@ function openTopicHub(){
     <div class="hub-row hub-stage-row">${icon('sliders',18)}<span class="hub-row-txt"><b>Этап</b><small>идея — сначала доска, текст — читаем</small></span><div class="hub-seg"><button class="${t.stage!='fic'?'on':''}" data-action="stage-set" data-stage="idea">Идея</button><button class="${t.stage==='fic'?'on':''}" data-action="stage-set" data-stage="fic">Текст</button></div></div>
     <button class="hub-row" data-action="hub-export">${icon('download',18)}<span class="hub-row-txt"><b>Экспорт</b><small>TXT или JSON</small></span><span class="hub-chev">›</span></button>
     <div class="hub-section">Архив и опасное</div>
-    <button class="hub-row" data-action="${t.status==='archived'?'reopen-topic':'close-topic'}">${icon(t.status==='archived'?'unlock':'archive',18)}<span class="hub-row-txt"><b>${t.status==='archived'?'Вернуть в работу':'В архив'}</b><small>${t.status==='archived'?'тема снова в работе':'можно вернуть'}</small></span><span class="hub-chev">›</span></button>
-    <button class="hub-row danger" data-action="delete-topic" data-id="${t.id}">${icon('trash',18)}<span class="hub-row-txt"><b>Удалить тему</b><small>без возможности вернуть</small></span><span class="hub-chev">›</span></button>`;
+    <button class="hub-row" data-action="${esc(t.status==='archived'?'reopen-topic':'close-topic')}">${icon(t.status==='archived'?'unlock':'archive',18)}<span class="hub-row-txt"><b>${t.status==='archived'?'Вернуть в работу':'В архив'}</b><small>${t.status==='archived'?'тема снова в работе':'можно вернуть'}</small></span><span class="hub-chev">›</span></button>
+    <button class="hub-row danger" data-action="delete-topic" data-id="${esc(t.id)}">${icon('trash',18)}<span class="hub-row-txt"><b>Удалить тему</b><small>без возможности вернуть</small></span><span class="hub-chev">›</span></button>`;
   s.classList.add('show'); sc.classList.add('show');
   const focus=s.querySelector('[data-action="hub-close"]'); if(focus) setTimeout(()=>focus.focus(),50);
 }
@@ -1059,11 +1089,11 @@ function openCanon(tab, editId){
     const box=$('#cn-list');
     if(tab==='rules'){
       box.innerHTML=c.rules.length?c.rules.map(r=>`<div class="cn-row"><div class="cn-txt">${esc(r.text)}<small>${esc(r.by)} · ${dateShort(r.ts)}</small></div>
-        <div class="cn-acts"><button class="mini-btn" data-action="canon-rule-edit" data-id="${r.id}" title="Править">${icon('edit',14)}</button><button class="mini-btn danger" data-action="canon-rule-del" data-id="${r.id}" title="Удалить">${icon('trash',14)}</button></div></div>`).join('')
+        <div class="cn-acts"><button class="mini-btn" data-action="canon-rule-edit" data-id="${esc(r.id)}" title="Править">${icon('edit',14)}</button><button class="mini-btn danger" data-action="canon-rule-del" data-id="${esc(r.id)}" title="Удалить">${icon('trash',14)}</button></div></div>`).join('')
         :'<div class="d-note">Правил пока нет. Добавь первое ниже — например: «Коко не говорит по-человечески» или «действие происходит только в Питере».</div>';
     } else {
       box.innerHTML=c.cast.length?c.cast.map(p=>`<div class="cn-row"><div class="cn-txt"><b>${esc(p.name)}</b>${p.role?` — ${esc(p.role)}`:''}${p.notes?`<small>${esc(p.notes)}</small>`:''}</div>
-        <div class="cn-acts"><button class="mini-btn" data-action="canon-cast-edit" data-id="${p.id}" title="Править">${icon('edit',14)}</button><button class="mini-btn danger" data-action="canon-cast-del" data-id="${p.id}" title="Убрать">${icon('trash',14)}</button></div></div>`).join('')
+        <div class="cn-acts"><button class="mini-btn" data-action="canon-cast-edit" data-id="${esc(p.id)}" title="Править">${icon('edit',14)}</button><button class="mini-btn danger" data-action="canon-cast-del" data-id="${esc(p.id)}" title="Убрать">${icon('trash',14)}</button></div></div>`).join('')
         :'<div class="d-note">Состав пуст. Добавь персонажей: имя, роль, пара слов о характере.</div>';
     }
   };
@@ -1116,8 +1146,8 @@ function openCanon(tab, editId){
         <div class="cn-viol-txt" style="margin-top:6px"><b>Нарушает правило:</b> ${rule?esc(rule.text):'(правило удалено)'}</div>
         <div class="cn-viol-txt" style="margin-top:4px;font-size:12px">${esc(v.text)}</div>
         <div class="cn-viol-acts">
-          <button class="btn btn-soft btn-sm" data-action="canon-v-keep" data-id="${v.id}">Подтвердить</button>
-          <button class="btn btn-soft btn-sm" data-action="canon-v-dismiss" data-id="${v.id}">Отклонить</button>
+          <button class="btn btn-soft btn-sm" data-action="canon-v-keep" data-id="${esc(v.id)}">Подтвердить</button>
+          <button class="btn btn-soft btn-sm" data-action="canon-v-dismiss" data-id="${esc(v.id)}">Отклонить</button>
         </div>
       </div>`;
     }).join(''):'<div class="d-note">Нарушений пока нет. Хранитель проверит новые сообщения автоматически.</div>';
@@ -1202,7 +1232,7 @@ document.addEventListener('touchstart', e=>{
     const info=document.createElement('div');
     info.className='pb-info';
     info.innerHTML=`<div class="pb-info-content">
-      ${m.image&&!isFileAtt(m.image)?`<img class="pb-info-img" src="${esc(m.image)}" alt="">`:''}
+      ${m.image&&!isFileAtt(m.image)?`<img class="pb-info-img" src="${esc(window.Media ? Media.src(m.image) : m.image)}" alt="">`:''}
       <div class="pb-info-text">${esc(m.body||'(без текста)')}</div>
       <div class="pb-info-meta">${esc(p.emoji)} ${esc(p.name)} · ${stamp(m.ts)}</div>
       <button class="btn btn-soft btn-sm" style="margin-top:12px;width:100%" data-pb-close>Закрыть</button>
@@ -1277,22 +1307,52 @@ document.addEventListener('click',e=>{
   acctMenu(el);
 });
 acctMigrate();
-/* ---------- фото в Supabase Storage ---------- */
+/* ---------- фото в приватном Supabase Storage ---------- */
 const TEA_BUCKET='tea-media';
 function isDataImg(v){ return typeof v==='string' && v.startsWith('data:image/'); }
-async function teaUpload(dataURL){
-  const blob=await (await fetch(dataURL)).blob();
-  const ext=(blob.type.split('/')[1]||'jpg').replace('jpeg','jpg');
+function isLocalMedia(v){
+  if(!v) return false;
+  if(isDataImg(v)) return true;
+  if(window.Media && Media.isRef(v)) return true;
+  if(window.Media && Media.isFile(v)){
+    const f = Media.parseFile(v);
+    return !!(f && (isDataImg(f.d) || Media.isRef(f.d)));
+  }
+  return false;
+}
+async function teaUploadBlob(blob){
+  if(!cloud.client) throw new Error('no-cloud');
+  const ext=(String(blob.type||'').split('/')[1]||'jpg').replace('jpeg','jpg').replace(/[^a-z0-9]/gi,'')||'jpg';
   const path=uuid()+'.'+ext;
-  const {error}=await cloud.client.storage.from(TEA_BUCKET).upload(path,blob,{contentType:blob.type,cacheControl:'31536000',upsert:false});
+  const {error}=await cloud.client.storage.from(TEA_BUCKET).upload(path,blob,{contentType:blob.type||'application/octet-stream',cacheControl:'31536000',upsert:false});
   if(error) throw error;
-  return cloud.client.storage.from(TEA_BUCKET).getPublicUrl(path).data.publicUrl;
+  return 'sb:'+path;
+}
+async function teaUpload(value){
+  let blob=null;
+  if(window.Media && Media.isFile(value)){
+    const f=Media.parseFile(value);
+    blob=f ? await Media.getBlob(f.d) : null;
+  } else if(window.Media && (Media.isRef(value) || Media.isCloudRef(value))){
+    blob=await Media.getBlob(value);
+  } else if(isDataImg(value) || /^data:/.test(String(value||''))){
+    blob=await (await fetch(value)).blob();
+  }
+  if(!blob) throw new Error('bad-media');
+  return teaUploadBlob(blob);
 }
 async function teaMsgRow(m){
   if(isLocalTopic(m.topicId)) return m;
+  if(!cloud.client) return m;
   const list=msgImages(m);
   for(let i=0;i<list.length;i++){
-    if(isDataImg(list[i])&&cloud.client){ try{ list[i]=await teaUpload(list[i]); }catch(e){} }
+    const v=list[i];
+    if(window.Media && Media.isFile(v)){
+      const f=Media.parseFile(v);
+      if(f && isLocalMedia(f.d)){ try{ f.d=await teaUpload(f.d); list[i]=Media.fileValue(f); }catch(e){} }
+    } else if(isLocalMedia(v)){
+      try{ list[i]=await teaUpload(v); }catch(e){}
+    }
   }
   if(list.length){ m.image=list[0]; if(Array.isArray(m.images)) m.images=list; }
   return m;
@@ -1344,10 +1404,13 @@ async function vaultGet(key){
   }catch(e){ return null; }
 }
 const _teaUploadVault=teaUpload;
-teaUpload=async function(dataURL){
-  const url=await _teaUploadVault(dataURL);
-  try{ const blob=await (await fetch(dataURL)).blob(); await vaultPut(url,blob); }catch(e){}
-  return url;
+teaUpload=async function(value){
+  const ref=await _teaUploadVault(value);
+  try{
+    const blob=window.Media ? await Media.getBlob(value) : await (await fetch(value)).blob();
+    if(blob) await vaultPut(ref,blob);
+  }catch(e){}
+  return ref;
 };
 document.addEventListener('load',e=>{
   const img=e.target;
@@ -1374,9 +1437,9 @@ document.addEventListener('error',async e=>{
 async function migrateMedia(){
   if(!cloud.client){ toast('Сначала подключи облако',{icon:'cloud'}); return; }
   const jobs=[];
-  state.messages.forEach(m=>{ if(msgImages(m).some(isDataImg) && !isLocalTopic(m.topicId)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
+  state.messages.forEach(m=>{ if(msgImages(m).some(isLocalMedia) && !isLocalTopic(m.topicId)) jobs.push(()=>teaMsgRow(m).then(()=>dbUpdateMsg(m))); });
   state.topics.forEach(t=>{
-    const need=isDataImg(t.cover)||(Array.isArray(t.notes)&&t.notes.some(n=>isDataImg(n.image)));
+    const need=isLocalMedia(t.cover)||(Array.isArray(t.notes)&&t.notes.some(n=>isLocalMedia(n.image)));
     if(need) jobs.push(()=>teaTopicRow(t).then(()=>dbUpdateTopic(t)));
   });
   if(!jobs.length){ toast('Все фото уже ссылкой или в Storage',{icon:'check'}); return; }
@@ -1389,22 +1452,8 @@ async function migrateMedia(){
 }
 async function fullBackup(){
   toast('Собираю полный бэкап с фото…',{icon:'download',dur:6000});
-  const clone=JSON.parse(JSON.stringify({v:1,profiles:state.profiles,settings:state.settings,topics:state.topics,messages:state.messages}));
-  const toData=async src=>{
-    if(!src||src.startsWith('data:')||src.startsWith('art:')) return src;
-    let b=await vaultGet(src);
-    if(!b){ try{ b=await (await fetch(src)).blob(); }catch(e){ b=null; } }
-    if(!b) return src;
-    return await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(String(r.result)); r.onerror=()=>res(src); r.readAsDataURL(b); });
-  };
-  for(const m of clone.messages){
-    if(m.image) m.image=await toData(m.image);
-    if(Array.isArray(m.images)) m.images=await Promise.all(m.images.map(toData));
-  }
-  for(const t of clone.topics){
-    if(t.cover) t.cover=await toData(t.cover);
-    if(Array.isArray(t.notes)) for(const n of t.notes) if(n.image) n.image=await toData(n.image);
-  }
+  const raw={v:1,profiles:state.profiles,settings:state.settings,topics:state.topics,messages:state.messages};
+  const clone=window.Media ? await Media.inlineState(raw) : JSON.parse(JSON.stringify(raw));
   downloadBlob(new Blob([JSON.stringify(clone)],{type:'application/json'}),'tea-full-backup-'+new Date().toISOString().slice(0,10)+'.json');
   toast('Полный бэкап скачан — внутри все фото',{icon:'check'}); play('success');
 }
@@ -1441,9 +1490,9 @@ function openCalendar(y,m,selKey){
     <div class="dlg-head"><h3>${icon('calendar',18)} Календарь наших дней</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
     <div class="dlg-body thin-scroll">
       <div class="cal-head">
-        <button class="icon-btn" data-cal-nav="-1" data-y="${y}" data-m="${m}" title="Предыдущий месяц">${icon('up',16)}</button>
+        <button class="icon-btn" data-cal-nav="-1" data-y="${esc(y)}" data-m="${esc(m)}" title="Предыдущий месяц">${icon('up',16)}</button>
         <div class="cal-title">${first.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</div>
-        <button class="icon-btn" data-cal-nav="1" data-y="${y}" data-m="${m}" title="Следующий месяц">${icon('down',16)}</button>
+        <button class="icon-btn" data-cal-nav="1" data-y="${esc(y)}" data-m="${esc(m)}" title="Следующий месяц">${icon('down',16)}</button>
       </div>
       <div class="cal-dows">${['пн','вт','ср','чт','пт','сб','вс'].map(d=>'<div class="cal-dow">'+d+'</div>').join('')}</div>
       <div class="cal-grid">${cells}</div>
@@ -1475,7 +1524,9 @@ async function bookImage(src){
   if(!src) return '';
   if(src.startsWith('data:')) return src;
   if(src.startsWith('art:')) return 'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(ART[src.slice(4)]||'')));
-  let b=await vaultGet(src);
+  let b=null;
+  if(window.Media) b=await Media.getBlob(src);
+  if(!b) b=await vaultGet(src);
   if(!b){ try{ b=await (await fetch(src)).blob(); }catch(e){ b=null; } }
   if(!b) return '';
   return await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(String(r.result)); r.onerror=()=>res(''); r.readAsDataURL(b); });
@@ -1790,14 +1841,14 @@ document.addEventListener('click', e=>{
 /* ---------- фото тем в Storage ---------- */
 async function teaTopicRow(t){
   if(!cloud.client) return t;
-  const need = isDataImg(t.cover) || (Array.isArray(t.notes) && t.notes.some(n => isDataImg(n.image)));
+  const need = isLocalMedia(t.cover) || (Array.isArray(t.notes) && t.notes.some(n => isLocalMedia(n.image)));
   if(!need) return t;
-  if(isDataImg(t.cover)){
+  if(isLocalMedia(t.cover)){
     try{ t.cover = await teaUpload(t.cover); }catch(e){}
   }
   if(Array.isArray(t.notes)){
     for(const n of t.notes){
-      if(isDataImg(n.image)){
+      if(isLocalMedia(n.image)){
         try{ n.image = await teaUpload(n.image); }catch(e){}
       }
     }
@@ -1889,14 +1940,16 @@ const IB_SHAPES=[['plain','Лист'],['fold','Загнутый уголок'],[
 function ibCoverHTML(t){
   const c=t.cover||'';
   if(c.startsWith('art:')) return ART[c.slice(4)]||icon('book',28);
-  if(c) return '<img src="'+esc(c)+'" alt="">';
+  if(c) return '<img src="'+esc(window.Media ? Media.src(c) : c)+'" alt="">';
   return icon('book',28);
 }
 function renderIdeaCards(){
   const t=topicById(ui.topicId); const grid=$('#ib-grid'); if(!grid) return;
   if(!t.notes||!t.notes.length){ grid.innerHTML='<div class="ib-empty">Пока пусто. Создай первую карточку ниже.</div>'; return; }
-  grid.innerHTML=t.notes.map((n,i)=>`
-    <div class="ib-card st-${n.color||'plain'} sh-${n.shape||'plain'}${n.image?' ib-hasbg':''}" data-nid="${n.id}"${n.image?` style="background-image:url('${esc(n.image)}')"`:''}>
+  grid.innerHTML=t.notes.map((n,i)=>{
+    const bg = n.image ? (window.Media ? Media.src(n.image) : n.image) : '';
+    return `
+    <div class="ib-card st-${n.color||'plain'} sh-${n.shape||'plain'}${n.image?' ib-hasbg':''}" data-nid="${esc(n.id)}"${n.image?` style="background-image:url(${esc(JSON.stringify(bg))})"`:''}>
       ${n.image?'<div class="ib-frost"></div>':''}
       <div class="ib-glass">
         <div class="ib-kind">${icon('edit',12)} карточка ${i+1} из ${t.notes.length}</div>
@@ -1905,13 +1958,13 @@ function renderIdeaCards(){
         <div class="ib-meta">${dateShort(n.ts)}</div>
         <div class="ib-acts">
           ${n.image?`<button class="mini-btn" data-action="lightbox" data-src="${esc(n.image)}" title="Открыть фото">${icon('image',14)}</button>`:''}
-          <button class="mini-btn" data-action="note-edit" data-id="${n.id}" title="Редактировать">${icon('edit',14)}</button>
-          <button class="mini-btn" data-action="note-up" data-id="${n.id}" title="Выше">${icon('up',14)}</button>
-          <button class="mini-btn" data-action="note-down" data-id="${n.id}" title="Ниже">${icon('down',14)}</button>
-          <button class="mini-btn danger" data-action="note-del" data-id="${n.id}" title="Удалить">${icon('trash',14)}</button>
+          <button class="mini-btn" data-action="note-edit" data-id="${esc(n.id)}" title="Редактировать">${icon('edit',14)}</button>
+          <button class="mini-btn" data-action="note-up" data-id="${esc(n.id)}" title="Выше">${icon('up',14)}</button>
+          <button class="mini-btn" data-action="note-down" data-id="${esc(n.id)}" title="Ниже">${icon('down',14)}</button>
+          <button class="mini-btn danger" data-action="note-del" data-id="${esc(n.id)}" title="Удалить">${icon('trash',14)}</button>
         </div>
       </div>
-    </div>`).join('');
+    </div>`;}).join('');
 }
 function renderIdeaCreate(editId){
   const box=$('#ib-create'); if(!box) return;
@@ -1924,8 +1977,8 @@ function renderIdeaCreate(editId){
     <h4>${icon(isEdit?'edit':'plus',16)} ${isEdit?'Редактировать карточку':'Новая карточка'}</h4>
     <input class="input ib-title-input" id="nc-title" placeholder="Заголовок (опционально)" value="${isEdit?esc(existing.title||''):''}">
     <textarea class="ib-ta thin-scroll" id="nc-text" placeholder="Идея, правило, референс, характер…">${isEdit?esc(existing.text||''):''}</textarea>
-    <div class="ib-colors" id="nc-colors">${IB_COLORS.map(([k,label])=>`<button type="button" class="ib-sw st-${k} ${col===k?'on':''}" data-nc-color="${k}" title="${label}"></button>`).join('')}</div>
-    <div class="ib-shapes" id="nc-shapes">${IB_SHAPES.map(([k,label])=>`<button type="button" class="ib-shp sh-${k} ${shp===k?'on':''}" data-nc-shape="${k}" title="${label}"></button>`).join('')}</div>
+    <div class="ib-colors" id="nc-colors">${IB_COLORS.map(([k,label])=>`<button type="button" class="ib-sw st-${k} ${col===k?'on':''}" data-nc-color="${esc(k)}" title="${label}"></button>`).join('')}</div>
+    <div class="ib-shapes" id="nc-shapes">${IB_SHAPES.map(([k,label])=>`<button type="button" class="ib-shp sh-${k} ${shp===k?'on':''}" data-nc-shape="${esc(k)}" title="${label}"></button>`).join('')}</div>
     <div class="ib-form-row">
       <button class="btn btn-soft btn-sm" id="nc-img">${icon('image',14)} ${isEdit&&existing.image?'Картинка прикреплена':'Картинка'}</button>
       <span style="flex:1"></span>
@@ -1946,7 +1999,12 @@ function renderIdeaCreate(editId){
     play('ui');
   });
   $('#nc-img').addEventListener('click',()=>pickFile('image/*',async f=>{
-    try{ img=await fileToDataURL(f,1200,.8); $('#nc-img').innerHTML=icon('image',14)+' Картинка прикреплена'; play('pop'); }catch(e){}
+    try{
+      if(window.StorageGuard && !(await StorageGuard.ensure(0))) return;
+      const raw=await fileToDataURL(f,1200,.8);
+      img=window.Media ? await Media.storeDataUrl(raw,{name:f.name,type:f.type}) : raw;
+      $('#nc-img').innerHTML=icon('image',14)+' Картинка прикреплена'; play('pop');
+    }catch(e){ if(window.StorageGuard) StorageGuard.fail('media'); }
   }));
   $('#nc-save').addEventListener('click',()=>{
     const title=$('#nc-title').value.trim();
@@ -1979,7 +2037,7 @@ function openIdeaBoard(){
           <h3>${esc(t.title)}</h3>
           <p>${esc(t.desc||'Сюжет пока не описан — открой «О теме» и добавь его сюда.')}</p>
           <div class="ib-hero-acts">
-            <button class="btn btn-soft btn-sm" data-action="edit-topic" data-id="${t.id}">${icon('sliders',14)} О теме</button>
+            <button class="btn btn-soft btn-sm" data-action="edit-topic" data-id="${esc(t.id)}">${icon('sliders',14)} О теме</button>
             <button class="btn btn-soft btn-sm" data-action="open-canon">${icon('shield',14)} Канон</button>
             <span class="ib-count">${t.notes.length} карточек</span>
           </div>

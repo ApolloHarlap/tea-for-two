@@ -183,8 +183,8 @@ function tourSeedScenario(){
   tourScrollTo(0);
 }
 function tourVibeBtn(id){
-  return tourVisible(`#msg-list .msg[data-id="${id}"] [data-action="msg-vibe"]`) ||
-         tourVisible(`#reader .rp[data-id="${id}"] [data-action="msg-vibe"]`);
+  return tourVisible(`#msg-list .msg[data-id="${esc(id)}"] [data-action="msg-vibe"]`) ||
+         tourVisible(`#reader .rp[data-id="${esc(id)}"] [data-action="msg-vibe"]`);
 }
 function tourVibeDialog(){ return document.querySelector('.vibe-dialog'); }
 function tourClearToasts(){ const box=document.getElementById('toasts'); if(box) box.innerHTML=''; }
@@ -427,7 +427,7 @@ Tour.steps = [
       const panel = document.getElementById('emoji-panel');
       const open = panel && !panel.hasAttribute('hidden');
       if(!open) return tourVisible('[data-emoji-toggle]');
-      return tourVisible(`[data-sticker-send="${TOUR_STICKER_ID}"]`) || tourVisible('.ep-stickers') || tourVisible('#emoji-panel');
+      return tourVisible(`[data-sticker-send="${esc(TOUR_STICKER_ID)}"]`) || tourVisible('.ep-stickers') || tourVisible('#emoji-panel');
     },
     text(){
       const panel = document.getElementById('emoji-panel');
@@ -498,7 +498,7 @@ Tour.steps = [
       if(dlg){
         const needFirst = !tourHasVibe(first, 'rain+snow');
         const desired = needFirst ? 'sleet' : 'ny';
-        const preset = dlg.querySelector(`[data-preset="${desired}"]`);
+        const preset = dlg.querySelector(`[data-preset="${esc(desired)}"]`);
         if(preset && !preset.classList.contains('on')) return preset;
         return dlg.querySelector('[data-v="save"]') || preset;
       }
@@ -662,7 +662,7 @@ document.addEventListener('click', e => {
 
   if(e.target.closest('[data-sticker-add]')){
     block('В туре доступен готовый тренировочный стикер — библиотека не меняется');
-    const st = document.querySelector(`[data-sticker-send="${TOUR_STICKER_ID}"]`);
+    const st = document.querySelector(`[data-sticker-send="${esc(TOUR_STICKER_ID)}"]`);
     if(st) try{ st.scrollIntoView({block:'center', behavior:'smooth'}); }catch(_){}
     return;
   }

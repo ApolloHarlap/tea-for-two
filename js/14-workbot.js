@@ -40,16 +40,21 @@ function workImageInfo(src){
     img.src = src;
   });
 }
-function workValidateImage(m){
+async function workValidateImage(m){
   const raw = String(m.image||'');
   if(!raw) return {ok:false, reason:'в сообщении нет картинки'};
   if(raw.startsWith('art:')) return {ok:false, reason:'это встроенная открытка, а нужен PNG, WebP или JPG'};
   let src = raw;
+  if(window.Media && (Media.isRef(raw) || Media.isCloudRef(raw))){
+    src = await Media.toDataUrl(raw);
+    if(!src || !src.startsWith('data:image/')) return {ok:false, reason:'не удалось прочитать картинку из хранилища'};
+  }
   if(raw.startsWith('file:')){
     try{
       const f = JSON.parse(raw.slice(5));
       if(!String(f.t||'').startsWith('image/')) return {ok:false, reason:'это файл, а не картинка'};
       src = f.d;
+      if(window.Media && (Media.isRef(src) || Media.isCloudRef(src))) src = await Media.toDataUrl(src);
     }catch(e){ return {ok:false, reason:'не удалось прочитать файл'}; }
   }
   if(src.startsWith('data:')){
@@ -78,7 +83,7 @@ async function workAcceptImageNow(m){
     if(workStickerById(t.botPending)){ botSay('Сначала закончим с прошлой картинкой: напиши подсказку для неё или «без подсказки».'); return; }
     t.botPending = null; persist();
   }
-  const v = workValidateImage(m);
+  const v = await workValidateImage(m);
   if(!v.ok){ botSay('Не принята, потому что ' + v.reason + '.'); return; }
   let info;
   try{ info = await workImageInfo(v.src); }

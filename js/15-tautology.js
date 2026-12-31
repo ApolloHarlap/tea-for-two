@@ -239,7 +239,7 @@
       const title = span.dup
         ? (span.type === 'name' ? 'Повтор имени — нажмите, чтобы убрать лишнее' : 'Повтор слова — нажмите, чтобы убрать лишнее')
         : (span.type === 'name' ? 'Имя встречается ещё раз — перейти к нему' : 'Слово встречается ещё раз — перейти к нему');
-      html += `<mark class="taut-hl ${cls}" data-taut-start="${span.start}" data-taut-end="${span.end}"${span.dup ? ' data-taut-dup="1"' : ''} title="${title}">${esc(analysis.text.slice(span.start, span.end))}</mark>`;
+      html += `<mark class="taut-hl ${cls}" data-taut-start="${esc(span.start)}" data-taut-end="${esc(span.end)}"${span.dup ? ' data-taut-dup="1"' : ''} title="${title}">${esc(analysis.text.slice(span.start, span.end))}</mark>`;
       pos = span.end;
     }
     html += esc(analysis.text.slice(pos));

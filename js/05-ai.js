@@ -48,15 +48,15 @@ function renderPrompter(){
     <div class="pr-ctx"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="pr-ctx" ${c.ctx?'checked':''}> контекст темы</label>
       <select class="select" id="pr-ctxn">${[6,12,24,48].map(n=>`<option value="${n}" ${c.ctxN===n?'selected':''}>${n} сообщ.</option>`).join('')}</select>
       <span class="out">${ctx?`уйдёт: ${fmt(ctx.length)} зн.`:'уйдёт только вопрос'}</span></div>
-    <div class="pr-presets">${PRESETS.map((p,i)=>`<button data-pr="preset" data-i="${i}">${p[0]}</button>`).join('')}</div>
+    <div class="pr-presets">${PRESETS.map((p,i)=>`<button data-pr="preset" data-i="${esc(i)}">${p[0]}</button>`).join('')}</div>
     <div class="pr-log" id="pr-log">
-      ${hist.length?hist.map((m,i)=>m.role==='err'?`<div class="pr-msg err">${aiFmt(m.text)}</div>`:`<div class="pr-msg ${m.role}">${aiFmt(m.text)}${m.role==='a'?`<div class="pr-acts"><button data-pr="copy" data-i="${i}">${icon('copy',12)} копировать</button><button data-pr="draft" data-i="${i}">${icon('edit',12)} в черновик</button></div>`:''}</div>`).join(''):`<div class="pr-empty">Спроси что-нибудь по фф: реплику персонажа, поворот сцены, вычитку.<br>Контекст темы прикладывается только когда включён выше — и видно, сколько знаков уйдёт.</div>`}
+      ${hist.length?hist.map((m,i)=>m.role==='err'?`<div class="pr-msg err">${aiFmt(m.text)}</div>`:`<div class="pr-msg ${m.role}">${aiFmt(m.text)}${m.role==='a'?`<div class="pr-acts"><button data-pr="copy" data-i="${esc(i)}">${icon('copy',12)} копировать</button><button data-pr="draft" data-i="${esc(i)}">${icon('edit',12)} в черновик</button></div>`:''}</div>`).join(''):`<div class="pr-empty">Спроси что-нибудь по фф: реплику персонажа, поворот сцены, вычитку.<br>Контекст темы прикладывается только когда включён выше — и видно, сколько знаков уйдёт.</div>`}
       ${AI.busy?`<div class="pr-msg a"><span id="pr-live"></span></div>`:''}
     </div>
   </div>
   <div class="pr-foot"><textarea id="pr-ta" class="thin-scroll" placeholder="Спроси по фф… Ctrl+Enter — отправить">${esc(AI.draft)}</textarea>
     <div class="row"><span class="hint">${prConfigured()?'готов':'настрой провайдера (⚙ сверху)'}</span>
-    <button class="pr-send ${AI.busy?'stop':''}" data-pr="${AI.busy?'stop':'send'}" title="${AI.busy?'Остановить':'Отправить'}">${icon(AI.busy?'stop':'send',18)}</button></div></div>`;
+    <button class="pr-send ${AI.busy?'stop':''}" data-pr="${esc(AI.busy?'stop':'send')}" title="${AI.busy?'Остановить':'Отправить'}">${icon(AI.busy?'stop':'send',18)}</button></div></div>`;
   const b=$('#pr-body');b.scrollTop=b.scrollHeight;
   const ta=$('#pr-ta');ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,innerHeight*.3)+'px';
 }
