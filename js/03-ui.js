@@ -1069,7 +1069,7 @@ function topicMenuItems(t, anchor){
 
 /* ---------- модалки: общее ---------- */
 function closeModal(){ $('#modal-root').innerHTML = ''; }
-function confirmModal({title, text, okLabel='Подтвердить', danger=false, extraLabel=null, onOk, onExtra}){
+function confirmModal({title, text, okLabel='Подтвердить', danger=false, extraLabel=null, onOk, onExtra, onCancel}){
   const root = $('#modal-root');
   root.innerHTML = `<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true">
     <div class="dlg-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close>${icon('x',18)}</button></div>
@@ -1080,11 +1080,11 @@ function confirmModal({title, text, okLabel='Подтвердить', danger=fal
       <button class="btn ${danger?'btn-danger':'btn-primary'}" id="cf-ok">${esc(okLabel)}</button>
     </div>
   </div></div>`;
-  const close = ()=>closeModal();
-  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', close));
-  root.querySelector('[data-scrim]').addEventListener('click', e=>{ if(e.target.hasAttribute('data-scrim')) close(); });
-  $('#cf-ok').addEventListener('click', ()=>{ close(); onOk && onOk(); });
-  if(extraLabel) $('#cf-extra').addEventListener('click', ()=>{ close(); onExtra && onExtra(); });
+  const cancel = ()=>{ closeModal(); onCancel && onCancel(); };
+  root.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', cancel));
+  root.querySelector('[data-scrim]').addEventListener('click', e=>{ if(e.target.hasAttribute('data-scrim')) cancel(); });
+  $('#cf-ok').addEventListener('click', ()=>{ closeModal(); onOk && onOk(); });
+  if(extraLabel) $('#cf-extra').addEventListener('click', ()=>{ closeModal(); onExtra && onExtra(); });
 }
 
 /* ---------- выбор «кто я» ---------- */
@@ -1777,16 +1777,29 @@ function renderDrawer(){
             <li>В Project Settings → API скопируйте Project URL и anon public key сюда:</li>
           </ol>
           <div class="field"><label>Project URL</label><input class="input" id="sb-url" placeholder="https://xxxx.supabase.co" value="${esc(creds.url)}"></div>
-          <div class="field"><label>anon public key</label><input class="input" id="sb-key" placeholder="eyJhbGciOi…" value="${esc(creds.key)}"></div>
+          <div class="field"><label>anon public key</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <input class="input" id="sb-key" type="password" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…" value="${esc(creds.key)}" style="flex:1;min-width:0">
+              <button class="btn btn-soft btn-sm" id="sb-key-toggle" style="flex:none;height:46px;padding:0 12px" title="Показать ключ" aria-label="Показать ключ">${icon('eye',16)}</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <button class="btn btn-soft btn-sm" id="sb-save">${icon('check',14)} Сохранить конфиг</button>
+            ${creds.url&&creds.key?`<button class="btn btn-danger btn-sm" id="sb-clear">${icon('trash',14)} Очистить конфиг</button>`:''}
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
             <button class="btn btn-soft btn-sm" id="sb-import">${icon('upload',14)} Импорт конфига</button>
             <button class="btn btn-soft btn-sm" id="sb-link">${icon('copy',14)} Ссылка-конфиг</button>
           </div>
           <button class="btn btn-primary" id="sync-on" style="width:100%">${icon('cloud',16)} Подключить облако</button>
-          <div class="d-note">Конфиг хранится только в этом браузере. Ссылка-конфиг содержит anon-ключ — отправляйте её только своему человеку.</div>
+          <div class="d-note">«Сохранить конфиг» запоминает ключи в этом браузере без подключения. Ссылка-конфиг содержит anon-ключ — отправляйте её только своему человеку.</div>
           <div style="display:flex;align-items:center;gap:8px;margin-top:14px"><b style="font-size:13px;color:var(--ink2)">SQL-скрипт</b><span style="flex:1"></span><button class="btn btn-soft btn-sm" id="copy-sql">${icon('copy',14)} Скопировать</button></div>
           <pre class="sql thin-scroll">${esc(SQL)}</pre>
           <div class="d-note">Ключ anon публичный по замыслу Supabase, но таблицы и фото закрыты входа по e-mail из списка. Делитесь ссылкой и ключом только вдвоём.</div>`}
+      </div>
+      <div class="d-section"><h4>${icon('refresh',15)} Обновления</h4>
+        <div class="d-note">Версия приложения: <b>v${APP_VERSION}</b>. Если выйдет новая версия, здесь появится кнопка «Обновить».</div>
+        <button class="btn btn-soft btn-sm" id="check-update">${icon('refresh',14)} Проверить обновление</button>
       </div>
       <div class="d-section"><h4>${icon('moon',15)} Ночная копия</h4>
         <div class="switch-row"><span>Делать копию раз в сутки</span><button class="switch ${nightlyCfg().enabled?'on':''}" id="nb-on"></button></div>
@@ -1809,7 +1822,7 @@ function renderDrawer(){
         <div class="d-note">Полный бэкап — один файл со всем архивом: темы, сообщения, картинки, карточки идей, канон. Уноси на внешний диск, восстанавливай на любом устройстве. Быстрый экспорт — то же самое, но без подсказки про диск.</div>
         <div class="d-note">Экспорт — ваша страховка: файл открывается любым текстовым редактором и импортируется обратно без потерь.</div>
       </div>
-      <p style="font-size:12px;color:var(--ink3);font-weight:700;text-align:center">сделано с 🫖 для двоих · v1.0</p>
+      <p style="font-size:12px;color:var(--ink3);font-weight:700;text-align:center">сделано с 🫖 для двоих · v1.0 · сборка ${APP_VERSION}</p>
     </div>`;
   d.querySelector('.drawer-body').scrollTop = scroll;
   $('#dr-close').addEventListener('click', closeDrawer);
@@ -1831,9 +1844,29 @@ function renderDrawer(){
   $('#sound-sw').addEventListener('click', ()=>{ toggleSound(); renderDrawer(); });
   const on = $('#sync-on');
   if(on) on.addEventListener('click', ()=>{
-    const url = $('#sb-url').value.trim().replace(/\/+$/,''), key = $('#sb-key').value.trim();
-    if(!/^https:\/\/.+/.test(url) || key.length<20){ toast('Проверьте URL и ключ — обе строки из Project Settings → API.',{icon:'cloud'}); play('error'); return; }
-    connectCloud(url, key);
+    const cfg = cloudCfgFromObject({url:$('#sb-url').value, key:$('#sb-key').value});
+    if(!cfg){ toast('Проверьте URL и ключ — обе строки из Project Settings → API.',{icon:'cloud'}); play('error'); return; }
+    saveCloudCfg(cfg, null, {connect:true});
+  });
+  const kt = $('#sb-key-toggle');
+  if(kt) kt.addEventListener('click', ()=>{
+    const k = $('#sb-key'); if(!k) return;
+    const show = k.type === 'password';
+    k.type = show ? 'text' : 'password';
+    kt.innerHTML = icon(show ? 'eyeOff' : 'eye', 16);
+    kt.title = show ? 'Скрыть ключ' : 'Показать ключ';
+    kt.setAttribute('aria-label', kt.title);
+  });
+  const sv = $('#sb-save'); if(sv) sv.addEventListener('click', saveCloudCfgFromForm);
+  const scl = $('#sb-clear'); if(scl) scl.addEventListener('click', clearCloudCfg);
+  const cu = $('#check-update');
+  if(cu) cu.addEventListener('click', async ()=>{
+    const old = cu.innerHTML;
+    cu.disabled = true; cu.innerHTML = icon('refresh',14)+' Проверяю…';
+    try{
+      if(typeof checkSWUpdate === 'function') await checkSWUpdate();
+      else toast('Проверка обновлений недоступна в этом браузере',{icon:'refresh'});
+    } finally { cu.disabled = false; cu.innerHTML = old; }
   });
   const cs = $('#copy-sql'); if(cs) cs.addEventListener('click', ()=>copyText(SQL,'SQL скопирован — вставьте в SQL Editor'));
   const ci = $('#sb-import'); if(ci) ci.addEventListener('click', ()=>importCloudCfgFile());
