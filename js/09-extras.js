@@ -70,30 +70,67 @@ function installApp(){
   if(deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; renderHeader(); }); return; }
   toast('В меню браузера выбери «Установить приложение» или «На экран Домой»',{icon:'install',dur:7000});
 }
+let swReg=null, swCheckPromise=null;
+function checkSWUpdate(manual=true){
+  if(!swReg){
+    if(manual) toast('Регистрация обновлений ещё не завершилась — попробуйте через пару секунд',{icon:'refresh',dur:5000});
+    return Promise.resolve(false);
+  }
+  if(swCheckPromise){
+    if(!manual) return swCheckPromise;
+    return swCheckPromise.then(found=> found ? true : checkSWUpdate(true));
+  }
+  swCheckPromise=(async()=>{
+    let found=false, failed=false;
+    const showWaiting=()=>{
+      if(!swReg || !swReg.waiting) return false;
+      showSWUpdate(swReg.waiting);
+      return true;
+    };
+    if(showWaiting()) found=true;
+    if(swReg.installing){ found=true; watchSWWorker(swReg.installing); }
+    try{ await swReg.update(); }catch(e){ failed=true; }
+    if(showWaiting()) found=true;
+    if(swReg.installing){ found=true; watchSWWorker(swReg.installing); }
+    if(manual){
+      if(failed) toast('Не удалось проверить обновление — проверьте интернет',{icon:'warning',dur:6000});
+      else if(!found) toast('Установлена последняя версия',{icon:'check'});
+      else if(!swReg.waiting) toast('Скачиваю обновление — баннер появится, когда оно будет готово',{icon:'refresh',dur:5000});
+    }
+    return found;
+  })().finally(()=>{ swCheckPromise=null; });
+  return swCheckPromise;
+}
+let swReloading=false, shownSWWorker=null, swUpdateToastKill=null;
+function showSWUpdate(worker){
+  if(!worker || worker===shownSWWorker) return;
+  shownSWWorker=worker;
+  if(swUpdateToastKill) swUpdateToastKill();
+  swUpdateToastKill=toast('Доступна новая версия',{icon:'refresh',dur:0,sticky:true,action:{label:'Обновить',fn:()=>{
+    swReloading=true;
+    worker.postMessage('SKIP_WAITING');
+    setTimeout(()=>{ if(swReloading) location.reload(); },1200);
+  }}});
+}
+function watchSWWorker(worker){
+  if(!worker || worker.__teaWatched) return;
+  worker.__teaWatched=true;
+  const onState=()=>{
+    if(worker.state==='installed' && navigator.serviceWorker.controller) showSWUpdate(worker);
+  };
+  if(worker.state==='installed') onState();
+  else worker.addEventListener('statechange',onState);
+}
 function registerSW(){
   if(!('serviceWorker' in navigator) || location.protocol==='file:') return;
-  let swReloading=false, shownWorker=null, updateToastKill=null;
-  const showUpdate=worker=>{
-    if(!worker || worker===shownWorker) return;
-    shownWorker=worker;
-    if(updateToastKill) updateToastKill();
-    updateToastKill=toast('Доступна новая версия',{icon:'refresh',dur:0,sticky:true,action:{label:'Обновить',fn:()=>{
-      swReloading=true;
-      worker.postMessage('SKIP_WAITING');
-      setTimeout(()=>{ if(swReloading) location.reload(); },1200);
-    }}});
-  };
   navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(swReloading) location.reload(); });
-  navigator.serviceWorker.register('sw.js').then(reg=>{
-    if(reg.waiting) showUpdate(reg.waiting);
-    reg.addEventListener('updatefound',()=>{
-      const nw=reg.installing; if(!nw) return;
-      nw.addEventListener('statechange',()=>{
-        if(nw.state==='installed' && navigator.serviceWorker.controller) showUpdate(nw);
-      });
-    });
-    const check=()=>{ if(document.visibilityState==='visible') reg.update().catch(()=>{}); };
-    check();
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    swReg=reg;
+    if(reg.waiting) showSWUpdate(reg.waiting);
+    if(reg.installing) watchSWWorker(reg.installing);
+    reg.addEventListener('updatefound',()=>watchSWWorker(reg.installing));
+    checkSWUpdate(false);
+    const check=()=>{ if(document.visibilityState==='visible') checkSWUpdate(false); };
     document.addEventListener('visibilitychange',check);
     setInterval(check,15*60*1000);
   }).catch(()=>{});
@@ -2410,12 +2447,27 @@ function cloudCfgFromText(text){
 function cloudCfgB64(cfg){
   return btoa(JSON.stringify(cfg)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
-function saveCloudCfg(cfg, note){
+function cloudCfgSame(a, b){ return !!(a && b && a.url===b.url && a.key===b.key); }
+function saveCloudCfg(cfg, note, opts={}){
   if(!cfg) return false;
-  if(cloud.client && !cloud.needsLogin){
-    toast('Сначала отключите текущее облако, потом импортируйте другой конфиг.',{icon:'warning',dur:7000});
+  const saved = cloudCfgFromObject(cloud.creds);
+  const changed = !!(saved && !cloudCfgSame(saved, cfg));
+  if(changed && !opts.force){
+    confirmModal({
+      title:'Заменить сохранённый конфиг?',
+      text:'В этом браузере уже сохранён другой Project URL или anon-ключ. Новый конфиг заменит его.',
+      okLabel:'Заменить',
+      danger:true,
+      onOk:()=>saveCloudCfg(cfg, note, {...opts, force:true})
+    });
     return false;
   }
+  if(cloud.client && !cloud.needsLogin && !opts.force){
+    toast('Сначала отключите текущее облако, потом сохраните другой конфиг.',{icon:'warning',dur:7000});
+    return false;
+  }
+  if(cloud.client && opts.force && typeof disconnectCloud==='function') disconnectCloud();
+  window.__teaCfgPending=null;
   cloud.creds={url:cfg.url,key:cfg.key};
   LS.set(K.cloud,cloud.creds);
   const u=$('#sb-url'), k=$('#sb-key');
@@ -2423,7 +2475,55 @@ function saveCloudCfg(cfg, note){
   if(k) k.value=cfg.key;
   if(note) toast(note,{icon:'cloud'});
   if($('#drawer') && $('#drawer').classList.contains('show')) renderDrawer();
+  if(opts.connect && typeof connectCloud==='function') setTimeout(()=>connectCloud(cfg.url,cfg.key),0);
   return true;
+}
+function saveCloudCfgFromForm(){
+  const u=$('#sb-url'), k=$('#sb-key');
+  const cfg=cloudCfgFromObject({url:u?u.value:'',key:k?k.value:''});
+  if(!cfg){ toast('Проверьте URL и ключ — обе строки из Project Settings → API.',{icon:'cloud'}); play('error'); return false; }
+  const saved=cloudCfgFromObject(cloud.creds);
+  return saveCloudCfg(cfg, saved && cloudCfgSame(saved,cfg) ? 'Этот конфиг уже сохранён' : 'Конфиг сохранён — можно подключать облако');
+}
+function clearCloudCfg(){
+  const saved=cloudCfgFromObject(cloud.creds);
+  if(!saved){ toast('Сохранённого конфига нет',{icon:'cloud'}); return; }
+  confirmModal({
+    title:'Очистить конфиг облака?',
+    text:'Project URL и anon-ключ будут удалены из этого браузера. Облако отключится, архив останется локально.',
+    okLabel:'Очистить',
+    danger:true,
+    onOk:async()=>{
+      if(cloud.client && typeof cloudLogout==='function') await cloudLogout();
+      else if(cloud.client && typeof disconnectCloud==='function') disconnectCloud();
+      window.__teaCfgPending=null;
+      cloud.creds={url:'',key:''};
+      LS.del(K.cloud);
+      const u=$('#sb-url'), k=$('#sb-key');
+      if(u) u.value='';
+      if(k) k.value='';
+      if($('#drawer') && $('#drawer').classList.contains('show')) renderDrawer();
+      toast('Конфиг облака очищен',{icon:'unlock'});
+    }
+  });
+}
+function resolvePendingCloudCfg(){
+  const cfg=window.__teaCfgPending;
+  if(!cfg) return;
+  if(document.querySelector('.scrim')){ setTimeout(resolvePendingCloudCfg, 400); return; }
+  window.__teaCfgPending=null;
+  confirmModal({
+    title:'Заменить сохранённый конфиг?',
+    text:'По ссылке пришёл другой Project URL или anon-ключ. Заменить сохранённый конфиг?',
+    okLabel:'Заменить',
+    danger:true,
+    onOk:()=>saveCloudCfg(cfg,'Новый конфиг облака сохранён',{force:true,connect:true}),
+    onCancel:()=>{
+      const saved=cloudCfgFromObject(cloud.creds);
+      if(!cloud.client && saved && typeof connectCloud==='function') connectCloud(saved.url,saved.key,true);
+      toast('Оставлен текущий конфиг',{icon:'cloud'});
+    }
+  });
 }
 function cloudCfgLink(){
   const u=$('#sb-url'), k=$('#sb-key');
@@ -2450,6 +2550,17 @@ function cloudCfgFromHash(){
   const cfg=cloudCfgFromText(m[1]);
   try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
   if(!cfg){ toast('В ссылке нет корректного конфига облака.',{icon:'warning',dur:7000}); play('error'); return false; }
+  const saved=cloudCfgFromObject(cloud.creds);
+  if(saved && !cloudCfgSame(saved,cfg)){
+    window.__teaCfgPending=cfg;
+    window.__teaCfgBootPending = !window.__teaInitDone;
+    setTimeout(resolvePendingCloudCfg, 0);
+    return true;
+  }
+  if(saved && cloud.client && !cloud.needsLogin){
+    toast('Этот конфиг уже подключён',{icon:'check'});
+    return true;
+  }
   saveCloudCfg(cfg,'Конфиг облака сохранён');
   setTimeout(()=>{ if(!document.querySelector('.scrim') && typeof openDrawer==='function') openDrawer(); },300);
   return true;

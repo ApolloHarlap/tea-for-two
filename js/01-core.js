@@ -18,6 +18,7 @@ const LS = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
 const K = { data:'tea4two.archive', id:'tea4two.identity', prefs:'tea4two.prefs', cloud:'tea4two.cloud', device:'tea4two.device' };
+const APP_VERSION = '40';
 const timeHM = ts => new Date(ts).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const dateShort = ts => new Date(ts).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
 function dayLabel(ts){
@@ -75,6 +76,8 @@ const IC = {
   book:'<path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>',
   lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   unlock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.7-1.5"/>',
+  eye:'<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="M3 3l18 18"/><path d="M10.6 5.6A10.9 10.9 0 0112 5.5c6.5 0 10 6.5 10 6.5a17 17 0 01-3.2 4.1M6.5 7.1A17 17 0 002 12s3.5 6.5 10 6.5c1.7 0 3.2-.4 4.5-1.1"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>',
   pilcrow:'<path d="M13 4v16M17 4v16M17 4h-4a4 4 0 000 8h4"/>',
   toc:'<path d="M4 6h16M4 12h10M4 18h14"/>'
 };

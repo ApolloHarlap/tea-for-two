@@ -9,8 +9,11 @@ function init(){
   if(hm&&topicById(hm[1])) openTopic(hm[1]);
   initSnow();
   if(!identity) identityModal(true);
-  if(cloud.creds && cloud.creds.url && cloud.creds.key)
+  const cfgBootPending = window.__teaCfgBootPending;
+  if(!cfgBootPending && cloud.creds && cloud.creds.url && cloud.creds.key)
     connectCloud(cloud.creds.url, cloud.creds.key, true);
+  window.__teaCfgBootPending = false;
+  window.__teaInitDone = true;
 }
 init();
 nightlyBoot();
