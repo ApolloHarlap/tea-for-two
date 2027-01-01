@@ -653,14 +653,13 @@ function msgHTML(m){
       <button class="mini-btn" data-action="msg-react" data-id="${esc(m.id)}" title="Сердечко" aria-label="Сердечко">${icon('heart',15,!!re[identity])}</button>
       <button class="mini-btn" data-action="msg-reply" data-id="${esc(m.id)}" title="Ответить" aria-label="Ответить">${icon('reply',15)}</button>
       <button class="mini-btn${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${esc(m.id)}" title="Атмосфера сцены" aria-label="Атмосфера сцены">${icon('vibe',15)}</button>
-      <button class="mini-btn" data-action="msg-more" data-id="${esc(m.id)}" title="Ещё действия" aria-label="Ещё действия" aria-haspopup="menu">${icon('dots',15)}</button>
     </div>`;
   const t=topicById(m.topicId); const c=t&&t.canon?canonOf(t):null;
   const hasViolation=c&&c.violations.some(v=>v.msgId===m.id&&v.state==='pending');
   return `<div class="msg ${mine?'mine':''} ${sel?'selected':''} ${hasViolation?'violation':''}${asideOn?' is-aside':''}" data-id="${esc(m.id)}" style="${cvars(p.color)}">
     ${hasViolation?`<span class="violation-badge" title="Нарушает правило канона">${icon('warning',12)}</span>`:''}
     ${ui.selectMode?`<div class="sel-box" data-action="msg-check" data-id="${esc(m.id)}" role="checkbox" aria-checked="${sel}">${sel?icon('check',15):''}</div>`:''}
-    <span class="ava" style="${cvars(p.color)}" data-action="filter-author" data-author="${esc(m.author)}" title="Показать только ${esc(p.name)}">${esc(p.emoji)}</span>
+    <span class="ava" style="${cvars(p.color)}" data-action="filter-author" data-author="${esc(m.author)}" data-id="${esc(m.id)}" title="Показать только ${esc(p.name)} · удержание — действия с сообщением">${esc(p.emoji)}</span>
     <div class="bwrap">
       <div class="meta"><span class="who" style="${cvars(p.color)}" data-action="filter-author" data-author="${esc(m.author)}">${esc(p.name)}</span><span>${timeHM(m.ts)}</span>${m.editedAt?'<span title="Изменено '+stamp(m.editedAt)+'">· изменено</span>':''}</div>
       ${inner}
@@ -700,6 +699,10 @@ function renderList(scrollBottom=false){
   }
   list.innerHTML = html;
   renderChips();
+  if(!prefs.avaMenuHint && mm.length){
+    prefs.avaMenuHint = 1; LS.set(K.prefs, prefs);
+    toast('Долгое нажатие (или правый клик) на аватар — все действия с сообщением', {icon:'note'});
+  }
   const t = topicById(ui.topicId);
   if(t){
     const all = topicMsgs(t.id);
@@ -838,7 +841,7 @@ function renderReplyBar(){
   if(!m){ ui.replyTo=null; slot.innerHTML=''; return; }
   const p=P(m.author);
   slot.innerHTML=`<div class="reply-bar" style="${cvars(p.color)}">${icon('reply',16)}
-    <div class="rb-txt"><b>Ответ ${esc(p.name)}</b><span>${esc(oneLine(m.body)||(m.image?'[изображение]':''))}</span></div>
+    <div class="rb-txt"><b>Ответ ${esc(p.name)}</b><span>${esc(oneLine(m.body)||(m.image?'[изображение]':''))}</span>${isAside(m)?'<i class="rb-aside">останется мимо полотна</i>':''}</div>
     <button class="mini-btn" data-action="reply-cancel" title="Отменить ответ">${icon('x',15)}</button></div>`;
 }
 function jumpToMsg(id){
@@ -1090,7 +1093,10 @@ async function sendMessage(){
       if(attach) attach = await Media.storeValue(attach, {name:'message-image'});
     }
     const image = imgs[0] || attach || '';
-    const reactions = ui.aside ? {[ASIDE_KEY]:1} : {};
+    /* Ответ на заметку «мимо полотна» тоже остаётся мимо полотна: иначе ветка
+       разговора разрывается — реплика в полотне, а её повод нет. */
+    const parent = ui.replyTo ? msgById(ui.replyTo) : null;
+    const reactions = (ui.aside || isAside(parent)) ? {[ASIDE_KEY]:1} : {};
     const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image, ts:Date.now(), editedAt:null, reactions, replyTo:ui.replyTo||null };
     if(imgs.length) m.images = imgs.slice();
     state.messages.push(m);
