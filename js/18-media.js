@@ -665,28 +665,34 @@
     return st;
   }
 
+  /* Возвращает ещё и сами изменённые строки: их надо сразу увести в облако,
+     иначе при следующей синхронизации публичные ссылки вернутся и миграция
+     сработает снова (и снова покажет тост). */
   function migratePublicState(st){
-    if(!st) return 0;
+    if(!st) return {count:0, messages:[], topics:[]};
     let moved = 0;
-    const fix = v => {
+    const msgs = new Set(), tps = new Set();
+    const fix = (v, mark) => {
       const pub = publicTeaPath(v);
-      if(pub){ moved++; return CLOUD + pub; }
+      if(pub){ moved++; mark(); return CLOUD + pub; }
       if(isFile(v)){
         const f = parseFile(v);
         const pubD = f ? publicTeaPath(f.d) : '';
-        if(pubD){ f.d = CLOUD + pubD; moved++; return fileValue(f); }
+        if(pubD){ f.d = CLOUD + pubD; moved++; mark(); return fileValue(f); }
       }
       return v;
     };
     (st.messages || []).forEach(m => {
-      m.image = fix(m.image);
-      if(Array.isArray(m.images)) m.images = m.images.map(fix);
+      const mark = () => msgs.add(m);
+      m.image = fix(m.image, mark);
+      if(Array.isArray(m.images)) m.images = m.images.map(v => fix(v, mark));
     });
     (st.topics || []).forEach(t => {
-      t.cover = fix(t.cover);
-      (t.notes || []).forEach(n => { n.image = fix(n.image); });
+      const mark = () => tps.add(t);
+      t.cover = fix(t.cover, mark);
+      (t.notes || []).forEach(n => { n.image = fix(n.image, mark); });
     });
-    return moved;
+    return {count:moved, messages:[...msgs], topics:[...tps]};
   }
 
   async function primeState(st){

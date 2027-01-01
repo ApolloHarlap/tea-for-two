@@ -117,7 +117,7 @@ function showSWUpdate(worker){
   if(!worker || worker===shownSWWorker) return;
   shownSWWorker=worker;
   if(swUpdateToastKill) swUpdateToastKill();
-  swUpdateToastKill=toast('Доступна новая версия',{icon:'refresh',dur:0,sticky:true,action:{label:'Обновить',fn:()=>{
+  swUpdateToastKill=toast('Доступна новая версия',{icon:'refresh',dur:0,sticky:true,cls:'upd',action:{label:'Обновить',fn:()=>{
     swReloading=true;
     worker.postMessage('SKIP_WAITING');
     setTimeout(()=>{ if(swReloading) location.reload(); },1200);
@@ -1204,7 +1204,7 @@ function readPosRestore(t){
       if(rect) top=rect.top;
     }
     if(top==null) top=el.getBoundingClientRect().top;
-    window.scrollTo(0,Math.max(0,scrollY+top-RP_LINE-6));
+    scrollPageInstant(Math.max(0,window.scrollY+top-RP_LINE-6));
   };
   requestAnimationFrame(apply);
   let n=0;
@@ -3135,49 +3135,59 @@ const _cloudProceedFlush=cloudProceed;
 cloudProceed=async function(){ const r=await _cloudProceedFlush.apply(this,arguments); pushFlushPending(); return r; };
 window.addEventListener('online',()=>pushFlushPending());
 window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
-/* ---------- возврат полоски полотна: v4, репарентинг в body ---------- */
+/* ---------- шапка темы на телефоне ----------
+   Раньше шапку переносили в body и включали position:fixed: документ менял
+   высоту на высоту шапки, и экран дёргался при каждом переезде, а сама шапка
+   успевала уехать. Теперь шапка остаётся на месте, место под неё держит
+   распорка той же высоты — высота документа не меняется вообще. Класс с
+   !important нужен потому, что полотно чистит инлайновый position у шапки. */
 (function(){
-  let last=null, home=null;
-  const PROPS=['display','opacity','visibility','transform','position','top','left','right','width','z-index','margin'];
-  const barShow=b=>{
-    if(!home&&b.parentElement!==document.body) home={parent:b.parentElement,next:b.nextSibling};
-    if(b.parentElement!==document.body) document.body.appendChild(b);
+  let bar=null, spacer=null, ro=null;
+  const headerH=()=>{
     const hdr=document.querySelector('#app-header');
-    const hh=(hdr&&hdr.getBoundingClientRect().height)||0;
-    b.style.setProperty('position','fixed','important');
-    b.style.setProperty('top',Math.round(hh)+'px','important');
-    b.style.setProperty('left','0','important');
-    b.style.setProperty('right','0','important');
-    b.style.setProperty('width','100%','important');
-    b.style.setProperty('z-index','80','important');
-    b.style.setProperty('display','flex','important');
-    b.style.setProperty('opacity','1','important');
-    b.style.setProperty('visibility','visible','important');
-    b.style.setProperty('transform','none','important');
+    return Math.round((hdr&&hdr.getBoundingClientRect().height)||0);
   };
-  const barFree=b=>{
-    PROPS.forEach(p=>b.style.removeProperty(p));
-    if(home&&b.parentElement===document.body){
-      const nx=(home.next&&home.next.parentElement===home.parent)?home.next:null;
-      home.parent.insertBefore(b,nx); home=null;
+  const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
+  const drop=()=>{
+    if(ro){ ro.disconnect(); ro=null; }
+    if(bar){ bar.classList.remove('is-bar-pinned'); bar.style.removeProperty('--pin-top'); }
+    if(spacer){ spacer.remove(); spacer=null; }
+    bar=null;
+  };
+  /* Высота шапки в потоке = height + margin-bottom. Пока шапка приклеена,
+     margin обнулён классом, поэтому отступ запоминаем один раз и держим на
+     распорке — иначе контент под шапкой сдвигался бы на эти 16px. */
+  const sync=()=>{
+    if(!bar||!spacer) return;
+    const h=Math.round(bar.getBoundingClientRect().height);
+    if(h>0) spacer.style.height=h+'px';
+  };
+  const apply=()=>{
+    const b=document.querySelector('.thread-top');
+    if(!b || ui.view!=='thread' || !isMobile()){ drop(); return; }
+    if(bar!==b){
+      drop();
+      bar=b;
+      spacer=document.createElement('div');
+      spacer.className='thread-top-spacer';
+      spacer.setAttribute('aria-hidden','true');
+      spacer.style.marginBottom=(parseFloat(getComputedStyle(b).marginBottom)||0)+'px';
+      if(b.parentElement) b.parentElement.insertBefore(spacer,b);
+      if(typeof ResizeObserver==='function'){ ro=new ResizeObserver(sync); ro.observe(b); }
     }
+    b.style.setProperty('--pin-top',headerH()+'px');
+    b.classList.add('is-bar-pinned');
+    sync();
   };
-  window.__teaResetThreadBar=()=>{
-    const b=document.querySelector('body > .thread-top');
-    if(b){ PROPS.forEach(p=>b.style.removeProperty(p)); b.remove(); }
-    home=null; last=null;
-  };
-  document.addEventListener('scroll',e=>{
-    if(ui.view!=='thread') return;
-    const b=document.querySelector('.thread-top'); if(!b) return;
-    const t=e.target;
-    const y=(t===document||t===window||t===document.documentElement)?window.scrollY:(t.scrollTop||0);
-    if(last===null){ last=y; return; }
-    const dy=y-last; last=y;
-    if(dy<-6) barShow(b); else if(dy>6) barFree(b);
-  },true);
-  const baseRR=renderReaderPage;
-  renderReaderPage=function(t){ last=null; home=null; return baseRR.apply(this,arguments); };
+  window.__teaResetThreadBar=drop;
+  const baseRenderThread=renderThread;
+  renderThread=function(){ drop(); const r=baseRenderThread.apply(this,arguments); apply(); return r; };
+  const baseRenderReader=renderReaderPage;
+  renderReaderPage=function(){ drop(); const r=baseRenderReader.apply(this,arguments); apply(); return r; };
+  const baseRenderList=renderList;
+  renderList=function(){ const r=baseRenderList.apply(this,arguments); if(bar) sync(); return r; };
+  window.addEventListener('resize',()=>{ if(!isMobile()) drop(); else apply(); });
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(bar) sync(); });
 })();
 /* ---------- кнопка «В начало» для развёрнутых длинных сообщений (v2) ---------- */
 (function(){
