@@ -1221,23 +1221,29 @@ renderReaderPage=function(t){ _renderReaderPos(t); if(ui.view==='thread'&&ui.rea
 /* ---------- Полноэкранная правка на телефоне + поиск внутри правки ---------- */
 const isPhone=()=>window.innerWidth<=760;
 let efState=null, efFit=null;
+/* Считаем совпадения молча: ввод в поиске не должен дёргать ни фокус, ни текст. */
 function efBuild(q){
   const ta=$('#ef-ta'); if(!ta||!efState) return;
   efState.matches=[]; efState.idx=0;
   const s=String(q||'').toLowerCase(), v=ta.value.toLowerCase();
   if(s){ let i=v.indexOf(s); while(i>=0&&efState.matches.length<500){ efState.matches.push(i); i=v.indexOf(s,i+1); } }
-  efPaint(); if(efState.matches.length) efJump(0,true);
+  efPaint();
 }
 function efPaint(){
   const c=$('#ef-count'); if(!c||!efState) return;
-  c.textContent=efState.matches.length?`${Math.min(efState.idx+1,efState.matches.length)} из ${efState.matches.length}`:'';
+  const q=$('#ef-q');
+  c.textContent = efState.matches.length
+    ? `${Math.min(efState.idx+1,efState.matches.length)} из ${efState.matches.length}`
+    : (q && q.value ? 'нет совпадений' : '');
 }
 function efJump(d,abs){
   const ta=$('#ef-ta'), q=$('#ef-q'); if(!ta||!efState||!efState.matches.length) return;
   const len=(q&&q.value?q.value.length:1);
   efState.idx=abs?0:(efState.idx+d+efState.matches.length)%efState.matches.length;
   const pos=efState.matches[efState.idx];
-  ta.focus(); ta.setSelectionRange(pos,pos+len);
+  const wasInText = document.activeElement === ta;
+  ta.setSelectionRange(pos,pos+len);
+  if(wasInText) ta.focus();
   const lh=parseFloat(getComputedStyle(ta).lineHeight)||24;
   const line=(ta.value.slice(0,pos).match(/\n/g)||[]).length;
   ta.scrollTop=Math.max(0,line*lh-ta.clientHeight/2);
@@ -2735,13 +2741,15 @@ function efReplaceOne(){
   efBuild(q.value);
   if(efState.matches.length){ efState.idx=Math.min(i,efState.matches.length-1); efJump(0); }
   efPaint(); play('ui');
+  const qn=$('#ef-q'); if(qn && !efState.matches.length) toast('Больше совпадений нет',{icon:'check'});
 }
 function efReplaceAll(){
   const ta=$('#ef-ta'), q=$('#ef-q'), r=$('#ef-r');
   if(!ta||!q||!q.value) return;
   const rx=efRx(q.value), n=(ta.value.match(rx)||[]).length;
   if(!n){ toast('Нечего заменять',{icon:'search'}); return; }
-  ta.value=ta.value.replace(rx, r?r.value:'');
+  const rep=r?r.value:'';
+  ta.value=ta.value.replace(rx, ()=>rep);
   efTouchDraft(); efBuild(q.value); efPaint();
   toast('Заменено: '+n,{icon:'check'}); play('success');
 }
@@ -2791,7 +2799,8 @@ function openEditFull(m){
   const ta=$('#ef-ta');
   if(prefs.editFull&&prefs.editFull.id===m.id) ta.value=prefs.editFull.body;
   const efDraft=debounce(()=>{ prefs.editFull={id:m.id,body:ta.value}; LS.set(K.prefs,prefs); },300);
-  const updCnt=()=>{ $('#ef-cnt').textContent=fmt(ta.value.length)+' знаков'; efDraft(); };
+  const updCnt=()=>{ $('#ef-cnt').textContent=fmt(ta.value.length)+' знаков'; efDraft();
+    const q0=$('#ef-q'); if(q0 && q0.value) efBuild(q0.value); };
   ta.addEventListener('input',updCnt); updCnt();
   root.onclick=efClick;
   const q=$('#ef-q');
@@ -3139,9 +3148,20 @@ window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
 (function(){
   let last=null, home=null;
   const PROPS=['display','opacity','visibility','transform','position','top','left','right','width','z-index','margin'];
+  /* Перенос узла в DOM сбрасывает фокус — а в шапке живёт поиск по теме,
+     куда человек печатает. Возвращаем фокус и позицию курсора после переезда. */
+  const moveKeepFocus=(b,move)=>{
+    const a=document.activeElement;
+    const keep=(a&&a!==b&&b.contains(a))?{el:a,s:a.selectionStart,e:a.selectionEnd}:null;
+    move();
+    if(keep&&keep.el.isConnected&&document.activeElement!==keep.el){
+      try{ keep.el.focus({preventScroll:true}); }catch(err){ keep.el.focus(); }
+      if(typeof keep.s==='number'&&keep.s>=0){ try{ keep.el.setSelectionRange(keep.s,keep.e); }catch(err){} }
+    }
+  };
   const barShow=b=>{
     if(!home&&b.parentElement!==document.body) home={parent:b.parentElement,next:b.nextSibling};
-    if(b.parentElement!==document.body) document.body.appendChild(b);
+    if(b.parentElement!==document.body) moveKeepFocus(b, ()=>document.body.appendChild(b));
     const hdr=document.querySelector('#app-header');
     const hh=(hdr&&hdr.getBoundingClientRect().height)||0;
     b.style.setProperty('position','fixed','important');
@@ -3159,7 +3179,8 @@ window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
     PROPS.forEach(p=>b.style.removeProperty(p));
     if(home&&b.parentElement===document.body){
       const nx=(home.next&&home.next.parentElement===home.parent)?home.next:null;
-      home.parent.insertBefore(b,nx); home=null;
+      moveKeepFocus(b, ()=>{ home.parent.insertBefore(b,nx); });
+      home=null;
     }
   };
   window.__teaResetThreadBar=()=>{
