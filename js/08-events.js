@@ -12,6 +12,10 @@ document.addEventListener('click', e=>{
     case 'thread-search-close': { const top=document.querySelector('.thread-top'); if(top) top.classList.remove('searching'); ui.mq=''; const inp=$('#msg-search'); if(inp) inp.value=''; renderList(); } break;
     case 'stage-set': { const t=topicById(ui.topicId); if(!t) break; const st=el.dataset.stage; if(st!=='idea'&&st!=='fic') break; if(t.stage===st){ closeTopicSheet(); break; } t.stage=st; persist(); dbUpdateTopic(t); closeTopicSheet(); renderThread(); toast(st==='fic'?'Этап: пишем текст':'Этап: обсуждаем идею',{icon:'book'}); play('ui'); } break;
     case 'hub-export': { const t=topicById(ui.topicId); if(t) openExportSheet(t); } break;
+    case 'freeze-media': { const t=topicById(id||ui.topicId); if(t) openFreezeModal(t.id); break; }
+    case 'unfreeze-media': { const t=topicById(id||ui.topicId); if(t) openUnfreezeModal(t.id); break; }
+    case 'frozen-info': frozenInfoToast(); break;
+    case 'arc-download': { const el=e.target.closest('[data-mid]'); if(el) downloadFromArc(el.dataset.mid, Number(el.dataset.i)||0); break; }
     case 'expand-composer': openComposeFull(); break;
     case 'home': if(ui.view!=='gallery') goGallery(); break;
     case 'open-topic': openTopic(id); break;

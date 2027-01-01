@@ -7,6 +7,7 @@
   const STORE = 'media';
   const DB_VERSION = 1;
   const REF = 'idb:';
+  const ARC = 'arc:';
   const CLOUD = 'sb:';
   const BUCKET = 'tea-media';
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
@@ -18,7 +19,8 @@
   let enabled = true;
   let rerenderTimer = 0;
 
-  const isRef = v => typeof v === 'string' && v.startsWith(REF);
+  const isArc = v => typeof v === 'string' && v.startsWith(ARC);
+  const isRef = v => typeof v === 'string' && (v.startsWith(REF) || v.startsWith(ARC));
   const isCloudRef = v => typeof v === 'string' && v.startsWith(CLOUD);
   const isData = v => typeof v === 'string' && /^data:image\//i.test(v);
   const isAnyData = v => typeof v === 'string' && /^data:/i.test(v);
@@ -29,7 +31,7 @@
     if(!m) return '';
     try{ return decodeURIComponent(m[1]); }catch(e){ return m[1]; }
   };
-  const keyOf = v => v.slice(REF.length);
+  const keyOf = v => v.slice(isArc(v) ? ARC.length : REF.length);
   const cloudPathOf = v => v.slice(CLOUD.length);
   const parseFile = v => {
     if(!isFile(v)) return null;
@@ -76,7 +78,7 @@
   async function deleteByKeys(keys){
     const list = (Array.isArray(keys) ? keys : [keys])
       .filter(k => typeof k === 'string' && k)
-      .map(k => (k.startsWith(REF) ? keyOf(k) : k));
+      .map(k => (isRef(k) ? keyOf(k) : k));
     if(!list.length) return 0;
     const db = await openDB();
     await new Promise((res, rej) => {
@@ -88,7 +90,19 @@
       tx.onerror = () => rej(tx.error || new Error('media-delete'));
       tx.onabort = () => rej(tx.error || new Error('media-delete'));
     });
+    /* Файл удалён — убираем его из индексов, иначе arcHasSync будет врать
+       и картинка останется «есть на диске», хотя байтов уже нет. */
+    let arcChanged = false, mirrorChanged = false;
     list.forEach(key => {
+      if(arcMap && arcMap[key]){
+        arcSum = Math.max(0, arcSum - Number((arcMap[key] && arcMap[key].size) || 0));
+        delete arcMap[key]; arcChanged = true;
+      }
+      const mp = key.startsWith(MIRROR) ? key.slice(MIRROR.length) : '';
+      if(mp && mirrorMap && mirrorMap[mp]){
+        mirrorSum = Math.max(0, mirrorSum - Number((mirrorMap[mp] && mirrorMap[mp].size) || 0));
+        delete mirrorMap[mp]; mirrorChanged = true;
+      }
       const url = urlCache.get(key);
       if(url){
         if(url.startsWith('blob:')){ try{ URL.revokeObjectURL(url); }catch(e){} }
@@ -97,6 +111,8 @@
       dataRefCache.forEach((ref, dataUrl) => { if(ref === REF + key) dataRefCache.delete(dataUrl); });
       signedCache.delete(key);
     });
+    if(arcChanged) writeJson(ARC_IDX, arcMap).catch(()=>{});
+    if(mirrorChanged) writeJson(MIRROR_IDX, mirrorMap).catch(()=>{});
     return list.length;
   }
 
@@ -181,7 +197,21 @@
   }
   async function measureUsage(){
     if(typeof cloud === 'undefined' || !cloud || !cloud.client || cloud.needsLogin) return usageCached();
-    const out = {bytes:0, count:0, at:Date.now(), approx:false, complete:true, error:''};
+    const l = await cloudListing({force:true});
+    const out = {bytes:l.bytes, count:l.count, at:l.at, approx:l.approx, complete:l.complete, error:l.error};
+    if(!out.error || out.count) saveUsage(out);
+    return out;
+  }
+  /* Один обход бакета — и для счётчика, и для dry-run заморозки (нужны размеры
+     конкретных путей). Список живёт 5 минут в памяти. */
+  let listingCache = null;
+  async function cloudListing(opts={}){
+    if(!opts.force && listingCache && Date.now() - listingCache.at < 5*60000) return listingCache;
+    const out = {sizes:new Map(), bytes:0, count:0, at:Date.now(), approx:false, complete:true, error:''};
+    if(typeof cloud === 'undefined' || !cloud || !cloud.client || cloud.needsLogin){
+      out.error = 'no-cloud'; out.approx = true;
+      return out;
+    }
     try{
       for(let page=0; page<USAGE_MAX_PAGES; page++){
         const {data, error} = await cloud.client.storage.from(BUCKET)
@@ -189,16 +219,17 @@
         if(error) throw error;
         const rows = Array.isArray(data) ? data : [];
         rows.forEach(r=>{
+          if(!r || !r.name) return;
           out.count++;
-          const size = Number(r && r.metadata && r.metadata.size);
-          if(Number.isFinite(size) && size > 0) out.bytes += size;
+          const size = Number(r.metadata && r.metadata.size);
+          if(Number.isFinite(size) && size > 0){ out.bytes += size; out.sizes.set(r.name, size); }
           else out.approx = true;            // старые объекты без метаданных
         });
         if(rows.length < USAGE_PAGE) break;
         if(page === USAGE_MAX_PAGES-1){ out.complete = false; out.approx = true; }
       }
     }catch(e){ out.error = String((e && e.message) || e); out.approx = true; }
-    if(!out.error || out.count) saveUsage(out);
+    if(!out.error) listingCache = out;
     return out;
   }
   async function usage(opts={}){
@@ -208,18 +239,18 @@
     if(!opts.force && (typeof cloud === 'undefined' || !cloud || !cloud.client)) return cached;
     return await measureUsage();
   }
-  function addUsage(bytes){
+  function addUsage(bytes, count){
     const u = usageCached(); const n = Number(bytes)||0;
     if(!u || n <= 0) return;
     u.bytes = Number(u.bytes||0) + n;
-    u.count = Number(u.count||0) + 1;
+    u.count = Number(u.count||0) + (Number(count)||1);
     saveUsage(u);
   }
-  function subUsage(bytes){
+  function subUsage(bytes, count){
     const u = usageCached(); const n = Number(bytes)||0;
     if(!u || n <= 0) return;
     u.bytes = Math.max(0, Number(u.bytes||0) - n);
-    u.count = Math.max(0, Number(u.count||0) - 1);
+    u.count = Math.max(0, Number(u.count||0) - (Number(count)||1));
     saveUsage(u);
   }
   /* Сколько ещё влезет до 95% квоты. null — ещё ни разу не считали: тогда не мешаем. */
@@ -352,9 +383,104 @@
       return signed;
     }catch(e){ return signed; }
   }
+  const mirrorHasSync = path => !!(mirrorMap && mirrorMap[path]);
   function mirrorStats(){
     const map = mirrorMap || {};
     return {count: Object.keys(map).length, bytes: mirrorSum, limit: MIRROR_MAX};
+  }
+
+  /* ---------- локальный архив замороженных фото ----------
+     Ключ — <msgId>:<i> (i — номер элемента в frozen.items), значение — сам файл.
+     Это не кеш, а единственная копия: чистим только вместе с сообщением. */
+  const ARC_IDX = 'idx|arc';
+  let arcMap = null, arcSum = 0;
+  const arcKey = (mid, i) => String(mid) + ':' + Number(i);
+  const arcRef = (mid, i) => ARC + arcKey(mid, i);
+  async function arcIndex(){
+    if(arcMap) return arcMap;
+    arcMap = {};
+    try{
+      const raw = await readJson(ARC_IDX);
+      if(raw && typeof raw === 'object') arcMap = raw;
+    }catch(e){}
+    arcSum = Object.keys(arcMap).reduce((s,k)=>s + Number((arcMap[k] && arcMap[k].size)||0), 0);
+    return arcMap;
+  }
+  const arcWarm = () => arcIndex();
+  const arcHasSync = key => !!(arcMap && arcMap[key]);
+  async function arcHas(key){ await arcIndex(); return arcHasSync(key); }
+  async function arcGet(key){
+    try{ return await getBlobByKey(key); }catch(e){ return null; }
+  }
+  async function arcPut(key, blob){
+    if(!key || !blob) throw new Error('arc-empty');
+    await putBlob(blob, key, {name:'archive', type: blob.type||''});
+    await arcIndex();
+    if(!arcMap[key]) arcSum += blob.size;
+    arcMap[key] = {size: blob.size, at: Date.now()};
+    writeJson(ARC_IDX, arcMap).catch(()=>{});
+    return true;
+  }
+  async function arcDelete(key){
+    await arcIndex();
+    if(arcMap[key]){
+      arcSum = Math.max(0, arcSum - Number((arcMap[key] && arcMap[key].size)||0));
+      delete arcMap[key];
+      writeJson(ARC_IDX, arcMap).catch(()=>{});
+    }
+    try{ await deleteByKeys([key]); }catch(e){}
+  }
+  async function arcKeysFor(mid){
+    await arcIndex();
+    const p = String(mid) + ':';
+    return Object.keys(arcMap).filter(k=>k.startsWith(p));
+  }
+  function arcStats(){
+    const map = arcMap || {};
+    return {count: Object.keys(map).length, bytes: arcSum};
+  }
+
+  /* ---------- LQIP: размытая подложка на ~150 байт ----------
+     Уменьшаем картинку до 32 px по длинной стороне и жмём: этого хватает,
+     чтобы второй телефон видел силуэт, а не серый прямоугольник. */
+  function loadImage(blob){
+    return new Promise((res, rej)=>{
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = ()=>{ URL.revokeObjectURL(url); res(img); };
+      img.onerror = ()=>{ URL.revokeObjectURL(url); rej(new Error('bad image')); };
+      img.src = url;
+    });
+  }
+  async function lqip(blob, opts={}){
+    const maxLen = Number(opts.maxLen) || 260;
+    const img = await loadImage(blob);
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    let best = '';
+    for(const side of [24, 16, 12, 10, 8]){
+      const scale = Math.min(1, side / Math.max(w || side, h || side));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round((w || side) * scale));
+      cv.height = Math.max(1, Math.round((h || side) * scale));
+      let cx;
+      try{ cx = cv.getContext('2d', {willReadFrequently:true}); }catch(e){ cx = cv.getContext('2d'); }
+      if(!cx) continue;
+      cx.drawImage(img, 0, 0, cv.width, cv.height);
+      /* Грубая палитра: после CSS-блюра разницы не видно, зато PNG жмётся втрое. */
+      try{
+        const d = cx.getImageData(0, 0, cv.width, cv.height), p = d.data;
+        for(let i=0;i<p.length;i+=4){
+          p[i] = Math.round(p[i]/64)*64;
+          p[i+1] = Math.round(p[i+1]/64)*64;
+          p[i+2] = Math.round(p[i+2]/64)*64;
+        }
+        cx.putImageData(d, 0, 0);
+      }catch(e){}
+      best = cv.toDataURL('image/png');
+      if(best.length <= maxLen) return {b:best, w, h};
+    }
+    return {b:best, w, h};
   }
 
   /* Локальная память: без persist() iOS может выселить IndexedDB. */
@@ -581,6 +707,20 @@
     for(const m of (clone.messages || [])){
       if(m.image) m.image = await toDataUrl(m.image);
       if(Array.isArray(m.images)) m.images = await Promise.all(m.images.map(toDataUrl));
+      /* Замороженное фото лежит только на диске — без этого бэкап потерял бы его. */
+      if(m.frozen && !m.image){
+        await arcIndex();
+        const items = Array.isArray(m.frozen.items) ? m.frozen.items : [];
+        const pics = [];
+        for(let i=0;i<items.length;i++){
+          if(!items[i] || items[i].k !== 'p') continue;
+          const key = arcKey(m.id, i);
+          if(!arcHasSync(key)) continue;
+          const d = await toDataUrl(ARC + key);
+          if(d && d.startsWith('data:image/')) pics.push(d);
+        }
+        if(pics.length){ m.image = pics[0]; if(pics.length>1) m.images = pics; }
+      }
     }
     for(const t of (clone.topics || [])){
       if(t.cover) t.cover = await toDataUrl(t.cover);
@@ -662,8 +802,9 @@
     storeDataUrl, storeValue, refForDataUrl, resolve, src, getBlob, toDataUrl,
     delete: deleteByKeys, deleteKeys: deleteByKeys,
     migrateState, sanitizeState, migratePublicState, primeState, inlineState, scheduleRerender,
-    FREE_CLOUD, usage, usageInfo: usageCached, addUsage, subUsage, quotaLeft, markFull,
-    mirrorStats, mirrorWarm: mirrorIndex, requestPersist, persistInfo,
+    FREE_CLOUD, usage, usageInfo: usageCached, cloudListing, addUsage, subUsage, quotaLeft, markFull,
+    mirrorStats, mirrorWarm: mirrorIndex, mirrorHasSync, requestPersist, persistInfo,
+    ARC, arcKey, arcRef, arcWarm, arcHas, arcHasSync, arcGet, arcPut, arcDelete, arcKeysFor, arcStats, lqip,
     get enabled(){ return enabled; }
   };
   window.StorageGuard = StorageGuard;

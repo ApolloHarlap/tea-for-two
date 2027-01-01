@@ -451,13 +451,52 @@ function filteredMsgs(){
 }
 
 const MAX_ATTACH = 15;
+/* ---------- замороженные медиа ----------
+   В облачной строке от них остаётся frozen: описание (путь, размер, размытое
+   превью), а сами байты живут в локальном архиве устройства, которое морозило. */
+function frozenItems(m){ return (m && m.frozen && Array.isArray(m.frozen.items)) ? m.frozen.items : []; }
+function frozenPhotoValue(m, it, i){
+  if(!it) return '';
+  if(window.Media){
+    const key = Media.arcKey(m.id, i);
+    if(Media.arcHasSync(key)) return Media.ARC + key;          // своя копия на диске
+    if(it.p && Media.mirrorHasSync(it.p)) return 'sb:' + it.p; // знакомая картинка из зеркала
+  }
+  return it.b || '';                                           // размытая подложка
+}
+function frozenPhotos(m){
+  if(!m || !m.frozen) return [];
+  const out = [];
+  frozenItems(m).forEach((it,i)=>{ if(it && it.k === 'p') out.push(frozenPhotoValue(m, it, i)); });
+  return out;
+}
+const isFrozenBlur = (m, v) => !!(m && m.frozen && typeof v === 'string' && v.startsWith('data:image/'));
 function msgImages(m){
   if(!m) return [];
   if(m.sticker && m.image) return [m.image];
-  if(Array.isArray(m.images)) return m.images.filter(Boolean);
-  return m.image ? [m.image] : [];
+  if(Array.isArray(m.images) && m.images.filter(Boolean).length) return m.images.filter(Boolean);
+  if(m.image) return [m.image];
+  if(m.frozen) return frozenPhotos(m);
+  return [];
+}
+function frozenFilesHTML(m){
+  const items = frozenItems(m);
+  if(!items.length) return '';
+  const out = [];
+  items.forEach((it,i)=>{
+    if(!it || it.k !== 'f') return;
+    const key = window.Media ? Media.arcKey(m.id, i) : '';
+    const local = !!(key && window.Media && Media.arcHasSync(key));
+    out.push(`<div class="arc-file ${local?'':'off'}" ${local?`data-action="arc-download" data-mid="${esc(m.id)}" data-i="${i}" role="button" tabindex="0"`:'role="note"'}>
+      <span class="arc-file-ic">${icon('file',18)}</span>
+      <span class="arc-file-tx"><b>${esc(it.n||'файл')}</b><small>${esc(humanSize(it.s||0))}${local?'':' · в локальном архиве'}</small></span>
+      ${local?`<span class="arc-file-dl">${icon('download',15)}</span>`:''}
+    </div>`);
+  });
+  return out.join('');
 }
 function hasAttach(){ return !!(ui.attach || (Array.isArray(ui.attachs) && ui.attachs.length)); }
+const ARC_BADGE = `<span class="arc-badge">${icon('lock',11)} В локальном архиве</span>`;
 function msgImagesHTML(m, cap){
   const p = P(m.author);
   const imgs = msgImages(m);
@@ -466,19 +505,23 @@ function msgImagesHTML(m, cap){
   if(imgs.length === 1 || isSticker){
     const src = imgs[0];
     const shown = window.Media ? Media.src(src) : src;
+    const blur = isFrozenBlur(m, src);
+    const act = blur ? 'frozen-info' : 'lightbox';
     return src.startsWith('art:')
       ? `<div class="art-img" data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">${ART[src.slice(4)]||''}</div>`
       : isSticker
-        ? `<img class="msg-sticker" src="${esc(shown)}" alt="Стикер от ${esc(p.name)}" loading="lazy">`
-        : `<img class="msg-img" src="${esc(shown)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">`;
+        ? `<span class="msg-photo${blur?' is-frozen':''}"><img class="msg-sticker" src="${esc(shown)}" alt="Стикер от ${esc(p.name)}" loading="lazy">${blur?ARC_BADGE:''}</span>`
+        : `<span class="msg-photo${blur?' is-frozen':''}"><img class="msg-img" src="${esc(shown)}" alt="Изображение от ${esc(p.name)}" loading="lazy" data-action="${act}" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}">${blur?ARC_BADGE:''}</span>`;
   }
   const show = imgs.slice(0,4), more = imgs.length - 4;
+  const anyBlur = show.some(s=>isFrozenBlur(m,s));
   return `<div class="msg-collage n-${Math.min(imgs.length,4)}" role="group" aria-label="Альбом: ${imgs.length} фото">${show.map((src,i)=>{
+    const blur = isFrozenBlur(m, src);
     const inner = src.startsWith('art:')
       ? (ART[src.slice(4)]||'')
       : `<img src="${esc(window.Media ? Media.src(src) : src)}" alt="Фото ${i+1} из ${imgs.length} от ${esc(p.name)}" loading="lazy">`;
-    return `<button type="button" class="msg-collage-item" data-action="lightbox" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}" aria-label="Открыть фото ${i+1} из ${imgs.length}">${inner}${more>0&&i===3?`<span class="msg-collage-more">+${more}</span>`:''}</button>`;
-  }).join('')}</div>`;
+    return `<button type="button" class="msg-collage-item${blur?' is-frozen':''}" data-action="${blur?'frozen-info':'lightbox'}" data-mid="${esc(m.id)}" data-src="${esc(src)}" data-cap="${esc(cap||'')}" aria-label="Открыть фото ${i+1} из ${imgs.length}">${inner}${more>0&&i===3?`<span class="msg-collage-more">+${more}</span>`:''}</button>`;
+  }).join('')}${anyBlur?ARC_BADGE:''}</div>`;
 }
 
 function msgHTML(m){
@@ -500,7 +543,7 @@ function msgHTML(m){
   } else {
     bodyHtml = renderRich(body, ui.mq) + (long?`<br><button class="collapse-btn" data-action="msg-expand" data-id="${esc(m.id)}">${icon('up',14)} Свернуть</button>`:'');
   }
-  const imgHtml = msgImagesHTML(m, `${p.name} · ${stamp(m.ts)}`);
+  const imgHtml = msgImagesHTML(m, `${p.name} · ${stamp(m.ts)}`) + frozenFilesHTML(m);
   const inner = editing ? `
     <div class="edit-box">
       <textarea id="edit-area" data-input="edit-area" class="thin-scroll">${esc(ui.editDraft)}</textarea>
@@ -1804,6 +1847,7 @@ create policy "duo messages" on public.messages for all to authenticated
   using (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'))
   with check (auth.jwt() ->> 'email' in ('mukuro.ananas69.96@gmail.com','wonho21seventeen@gmail.com'));
 alter table public.messages add column if not exists reply_to uuid;
+alter table public.messages add column if not exists frozen jsonb;
 insert into storage.buckets (id, name, public) values ('tea-media','tea-media',false)
   on conflict (id) do update set public=false;
 drop policy if exists "tea media read" on storage.objects;

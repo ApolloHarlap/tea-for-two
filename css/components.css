@@ -351,6 +351,27 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .steps li{counter-increment:s;display:flex;gap:10px;font-size:13.5px;font-weight:600;color:var(--ink2);line-height:1.45}
 .steps li::before{content:counter(s);flex:none;width:22px;height:22px;border-radius:50%;background:var(--grad-primary);color:#fff;
   font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+/* замороженные медиа: размытая подложка, бейдж и карточки файлов из архива */
+.msg-photo{position:relative;display:block;line-height:0}
+.msg-photo.is-frozen .msg-img,.msg-photo.is-frozen .msg-sticker{filter:blur(7px) saturate(.9);transform:scale(1.02)}
+.msg-collage-item.is-frozen img{filter:blur(7px) saturate(.9)}
+.arc-badge{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:5px;
+  padding:4px 9px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.01em;
+  background:rgba(20,12,14,.62);color:#fff;backdrop-filter:blur(6px);line-height:1.2;pointer-events:none}
+.msg-collage .arc-badge{left:8px;bottom:8px}
+.arc-file{display:flex;align-items:center;gap:9px;margin-top:8px;padding:9px 11px;border-radius:12px;
+  border:1.5px solid var(--line);background:var(--surface2);cursor:pointer}
+.arc-file.off{cursor:default;opacity:.85}
+.arc-file-ic{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px;
+  background:var(--bg2);color:var(--ink2);flex:none}
+.arc-file-tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.arc-file-tx b{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arc-file-tx small{font-size:11.5px;color:var(--ink3);font-weight:700}
+.arc-file-dl{color:var(--teal-ink);display:flex;align-items:center;flex:none}
+.freeze-plan{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 12px}
+.freeze-plan div{flex:1;min-width:96px;padding:10px 12px;border-radius:12px;background:var(--surface2);border:1.5px solid var(--line)}
+.freeze-plan b{display:block;font-size:18px;color:var(--ink)}
+.freeze-plan span{font-size:12px;color:var(--ink2);font-weight:700}
 /* индикатор облачной квоты и защита локальной памяти */
 .cloud-usage{border:1.5px solid var(--line);border-radius:14px;background:var(--surface2);padding:11px 13px;margin-bottom:12px}
 .cloud-usage .cu-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}

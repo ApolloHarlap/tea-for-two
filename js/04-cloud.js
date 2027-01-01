@@ -18,7 +18,11 @@ const rowTopic = t => ({id:t.id, title:t.title, description:t.desc||'', cover:t.
 const rowMsg = m => {
   const reactions = Object.assign({}, m.reactions||{});
   if(Array.isArray(m.images) && m.images.length>1) reactions.__album = m.images.slice(1);
-  return {id:m.id, topic_id:m.topicId, author:m.author, body:m.body||'', image:m.image||'', ts:m.ts, edited_at:m.editedAt||null, reactions, reply_to:m.replyTo||null};
+  const row = {id:m.id, topic_id:m.topicId, author:m.author, body:m.body||'', image:m.image||'', ts:m.ts, edited_at:m.editedAt||null, reactions, reply_to:m.replyTo||null};
+  /* Колонка frozen появляется отдельной миграцией. Без неё обычная синхронизация
+     должна работать, поэтому поле шлём только когда оно реально нужно. */
+  if(m.frozen !== undefined) row.frozen = m.frozen || null;
+  return row;
 };
 const fromTopic = r => ({id:r.id, title:r.title, desc:r.description||'', cover:r.cover||'art:tea', sort:r.sort??0, createdAt:Date.parse(r.created_at)||Date.now(), status:r.status||'active', closedAt:r.closed_at||null, chapters:r.chapters||[], pins:r.pins||{}, notes:r.notes||[], stage:r.stage||'idea', canon:r.canon||{}});
 const fromMsg = r => {
@@ -26,7 +30,7 @@ const fromMsg = r => {
   const extra = Array.isArray(reactions.__album) ? reactions.__album : [];
   delete reactions.__album;
   const images = extra.length ? (r.image ? [r.image, ...extra] : extra.slice()).filter(Boolean) : null;
-  return {id:r.id, topicId:r.topic_id, author:r.author, body:r.body||'', image:(images&&images[0])||r.image||'', ...(images?{images}:{}), ts:Number(r.ts), editedAt:r.edited_at?Number(r.edited_at):null, reactions, replyTo:r.reply_to||null};
+  return {id:r.id, topicId:r.topic_id, author:r.author, body:r.body||'', image:(images&&images[0])||r.image||'', images: images||null, ts:Number(r.ts), editedAt:r.edited_at?Number(r.edited_at):null, reactions, replyTo:r.reply_to||null, frozen: r.frozen || null};
 };
 let cloudErrShown = {msg:'', at:0};
 function cloudErr(error, ctx=''){
@@ -132,6 +136,7 @@ async function cloudProceed(silent=false){
   const localVibe=new Map(state.messages.filter(m=>m.vibe!==undefined).map(m=>[m.id,m.vibe]));
   const localImages=new Map(state.messages.filter(m=>Array.isArray(m.images)&&m.images.length).map(m=>[m.id,m.images]));
   cMsgs.forEach(m=>{
+    if(m.frozen){ m.images = null; return; }   // фото заморожено: локальный альбом не возвращаем
     if(localVibe.has(m.id)) m.vibe=localVibe.get(m.id);
     if(localImages.has(m.id)) m.images=localImages.get(m.id);
   });

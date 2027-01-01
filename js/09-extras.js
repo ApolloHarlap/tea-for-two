@@ -1049,6 +1049,7 @@ function openTopicHub(){
     <div class="hub-row hub-stage-row">${icon('sliders',18)}<span class="hub-row-txt"><b>Этап</b><small>идея — сначала доска, текст — читаем</small></span><div class="hub-seg"><button class="${t.stage!='fic'?'on':''}" data-action="stage-set" data-stage="idea">Идея</button><button class="${t.stage==='fic'?'on':''}" data-action="stage-set" data-stage="fic">Текст</button></div></div>
     <button class="hub-row" data-action="hub-export">${icon('download',18)}<span class="hub-row-txt"><b>Экспорт</b><small>TXT или JSON</small></span><span class="hub-chev">›</span></button>
     <div class="hub-section">Архив и опасное</div>
+    ${typeof freezeHubRowsHTML==='function'?freezeHubRowsHTML(t.id):''}
     <button class="hub-row" data-action="${esc(t.status==='archived'?'reopen-topic':'close-topic')}">${icon(t.status==='archived'?'unlock':'archive',18)}<span class="hub-row-txt"><b>${t.status==='archived'?'Вернуть в работу':'В архив'}</b><small>${t.status==='archived'?'тема снова в работе':'можно вернуть'}</small></span><span class="hub-chev">›</span></button>
     <button class="hub-row danger" data-action="delete-topic" data-id="${esc(t.id)}">${icon('trash',18)}<span class="hub-row-txt"><b>Удалить тему</b><small>без возможности вернуть</small></span><span class="hub-chev">›</span></button>`;
   s.classList.add('show'); sc.classList.add('show');
@@ -1698,6 +1699,13 @@ function queueMediaCleanup(removedMsgs, removedTopics){
     collectStoragePaths(m.image, paths);
     collectLocalKeys(m.image, keys);
     (m.images || []).forEach(v=>{ collectStoragePaths(v, paths); collectLocalKeys(v, keys); });
+    /* У замороженного сообщения в state ссылок нет — файлы адресуются по id. */
+    if(m.frozen && window.Media && Media.arcKeysFor){
+      (Array.isArray(m.frozen.items) ? m.frozen.items : []).forEach((it,i)=>{
+        if(it && it.p) paths.add(it.p);
+        keys.add(Media.arcKey(m.id, i));
+      });
+    }
   });
   (removedTopics || []).forEach(t=>{
     collectStoragePaths(t.cover, paths);
@@ -1769,6 +1777,7 @@ async function teaUpload(value){
 async function teaMsgRow(m, errors){
   if(isLocalTopic(m.topicId)) return m;
   if(!cloud.client) return m;
+  if(m.frozen) return m;    // медиа заморожены: в облаке только размытое превью
   const list=msgImages(m);
   for(let i=0;i<list.length;i++){
     const v=list[i];
