@@ -60,8 +60,11 @@ async function connectCloud(url, key, silent=false){
   try{
     if(cloud.channel&&cloud.client){try{cloud.client.removeChannel(cloud.channel);}catch(e){}}
     await loadSupabase();
-    cloud.client=window.supabase.createClient(url,key);
     cloud.creds={url,key}; LS.set(K.cloud,cloud.creds);
+    /* До первого запроса выясняем, пропускает ли сеть прямой доступ к Supabase:
+       иначе на заблокированной сети первое подключение падало без курьера. */
+    if(typeof probeRoute==='function'){ try{ await probeRoute(url); }catch(e){} }
+    cloud.client=window.supabase.createClient(url,key);
     const {data:{session}}=await cloud.client.auth.getSession();
     if(!session){
       cloud.needsLogin=true;

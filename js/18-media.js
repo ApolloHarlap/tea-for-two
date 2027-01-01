@@ -73,6 +73,33 @@
     });
   }
 
+  async function deleteByKeys(keys){
+    const list = (Array.isArray(keys) ? keys : [keys])
+      .filter(k => typeof k === 'string' && k)
+      .map(k => (k.startsWith(REF) ? keyOf(k) : k));
+    if(!list.length) return 0;
+    const db = await openDB();
+    await new Promise((res, rej) => {
+      let tx;
+      try{ tx = db.transaction(STORE, 'readwrite'); }catch(e){ return rej(e); }
+      const store = tx.objectStore(STORE);
+      list.forEach(key => store.delete(key));
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error || new Error('media-delete'));
+      tx.onabort = () => rej(tx.error || new Error('media-delete'));
+    });
+    list.forEach(key => {
+      const url = urlCache.get(key);
+      if(url){
+        if(url.startsWith('blob:')){ try{ URL.revokeObjectURL(url); }catch(e){} }
+        urlCache.delete(key);
+      }
+      dataRefCache.forEach((ref, dataUrl) => { if(ref === REF + key) dataRefCache.delete(dataUrl); });
+      signedCache.delete(key);
+    });
+    return list.length;
+  }
+
   async function getBlobByKey(key){
     const db = await openDB();
     return new Promise((res, rej) => {
@@ -414,6 +441,7 @@
   window.Media = {
     REF, CLOUD, BLANK, isRef, isCloudRef, isData, isFile, parseFile, fileValue,
     storeDataUrl, storeValue, refForDataUrl, resolve, src, getBlob, toDataUrl,
+    delete: deleteByKeys, deleteKeys: deleteByKeys,
     migrateState, sanitizeState, migratePublicState, primeState, inlineState, scheduleRerender,
     get enabled(){ return enabled; }
   };
