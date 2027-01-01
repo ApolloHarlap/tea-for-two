@@ -1,5 +1,50 @@
 'use strict';
 /* ---------- глобальные события ---------- */
+/* ---------- удержание аватара = все действия с сообщением ----------
+   В ряду под сообщением остались только сердечко, ответ и атмосфера: восемь
+   значков на телефоне не прочитать. Остальное — по удержанию аватара (или
+   правому клику на нём). */
+const AVA_HOLD_MS = 450;
+let avaTimer = null, avaStart = null, avaHoldAt = 0, avaOpenedFor = null;
+function openAvaMenu(el, fromContext){
+  const id = el && el.dataset.id;
+  if(!id || !msgById(id)) return false;
+  /* На Android долгое нажатие приходит дважды: нашим таймером и событием
+     contextmenu. Второй вызов — эхо первого, его пропускаем. */
+  if(fromContext && avaOpenedFor === id && Date.now() - avaHoldAt < 900) return false;
+  avaOpenedFor = id;
+  openMsgMenu(el, id);
+  play('ui');
+  return true;
+}
+document.addEventListener('pointerdown', e=>{
+  const ava = e.target.closest('.ava[data-id]');
+  if(!ava || e.button === 2) return;
+  avaStart = { x:e.clientX, y:e.clientY };
+  clearTimeout(avaTimer);
+  avaTimer = setTimeout(()=>{ if(openAvaMenu(ava)) avaHoldAt = Date.now(); }, AVA_HOLD_MS);
+});
+document.addEventListener('pointermove', e=>{
+  if(!avaStart) return;
+  if(Math.abs(e.clientX-avaStart.x) > 10 || Math.abs(e.clientY-avaStart.y) > 10){
+    clearTimeout(avaTimer); avaStart = null;
+  }
+}, {passive:true});
+document.addEventListener('pointerup', ()=>{ clearTimeout(avaTimer); avaStart = null; });
+document.addEventListener('pointercancel', ()=>{ clearTimeout(avaTimer); avaStart = null; });
+document.addEventListener('contextmenu', e=>{
+  const ava = e.target.closest('.ava[data-id]');
+  if(!ava) return;
+  e.preventDefault();
+  openAvaMenu(ava, true);
+});
+/* Тап сразу после меню не должен заодно включать фильтр по автору. */
+document.addEventListener('click', e=>{
+  if(!avaHoldAt || Date.now() - avaHoldAt > 900) return;
+  avaHoldAt = 0;
+  if(e.target.closest('.ava[data-id]')){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+
 document.addEventListener('click', e=>{
   const el = e.target.closest('[data-action]');
   if(!el) return;
