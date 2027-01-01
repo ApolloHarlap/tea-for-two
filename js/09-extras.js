@@ -821,20 +821,25 @@ window.addEventListener('resize',debounce(()=>{ if(ui.view==='thread'){ mountBoa
 const _msgHTMLPin=msgHTML;
 msgHTML=function(m){
   let s=_msgHTMLPin(m);
-  if(m && (m.image||m.body) && s.indexOf('<div class="msg-actions">')>=0){
-    const t=topicById(m.topicId); const st=pinState(t,m.id);
-    if(st==='pin') s=s.replace('<div class="msg ','<div class="msg is-pinned ');
-    s=s.replace('<div class="msg-actions">','<div class="msg-actions">'+
-      '<button class="mini-btn '+(st==='pin'?'on':'')+'" data-action="board-pin" data-id="'+m.id+'" title="'+(st==='pin'?'Открепить с пинборда':'Закрепить на пинборде')+'">'+icon('pin',15)+'</button>');
+  if(m && (m.image||m.body) && pinState(topicById(m.topicId), m.id)==='pin'){
+    s=s.replace('<div class="msg ','<div class="msg is-pinned ');
   }
   return s;
 };
+/* Булавка — редкое действие, поэтому живёт в меню «⋯» вместе с остальными. */
+const _msgMenuItemsPin=msgMenuItems;
+msgMenuItems=function(m){
+  const items=_msgMenuItemsPin(m);
+  if(!m || !(m.image||m.body)) return items;
+  const st=pinState(topicById(m.topicId), m.id);
+  const item={icon:'pin', label: st==='pin'?'Открепить с пинборда':'Закрепить на пинборде',
+    fn:()=>setPinState(m.id, st==='pin'?'':'pin')};
+  const at=items.findIndex(it=>it==='-');
+  if(at>=0) items.splice(at,0,item); else items.push(item);
+  return items;
+};
 function syncPinButtons(id){
-  const t=topicById(ui.topicId); const st=pinState(t,id);
-  document.querySelectorAll('.msg-actions [data-action="board-pin"][data-id="'+id+'"]').forEach(b=>{
-    b.classList.toggle('on', st==='pin');
-    b.title = st==='pin'?'Открепить с пинборда':'Закрепить на пинборде';
-  });
+  const st=pinState(topicById(ui.topicId),id);
   document.querySelectorAll('.msg[data-id="'+id+'"]').forEach(el=>el.classList.toggle('is-pinned', st==='pin'));
 }
 const _setPinStatePin=setPinState;

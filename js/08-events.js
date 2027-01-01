@@ -58,6 +58,7 @@ document.addEventListener('click', e=>{
     case 'msg-copy': { const m = msgById(id); if(m) copyText(m.body||''); } break;
     case 'msg-delete': deleteMessages([id]); break;
     case 'msg-react': toggleReact(id); break;
+    case 'msg-more': openMsgMenu(el, id); break;
     case 'msg-expand': { if(ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); renderList(); play('ui'); } break;
     case 'lightbox': e.stopPropagation(); openLightbox(el.dataset.src, el.dataset.cap, el.dataset.mid); break;
     case 'send': sendMessage(); break;

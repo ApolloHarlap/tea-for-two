@@ -650,13 +650,10 @@ function msgHTML(m){
     </div>
     <div class="msg-actions">
       ${reCount?`<button class="react-pill ${re[identity]?'mine':''}" data-action="msg-react" data-id="${esc(m.id)}" title="${re[identity]?'Убрать сердечко':'Поставить сердечко'}">❤️ ${reCount}</button>`:''}
-      <button class="mini-btn" data-action="msg-react" data-id="${esc(m.id)}" title="Сердечко">${icon('heart',15,!!re[identity])}</button>
-      <button class="mini-btn" data-action="msg-reply" data-id="${esc(m.id)}" title="Ответить">${icon('reply',15)}</button>
-      <button class="mini-btn${asideOn?' aside-on':''}" data-action="msg-aside" data-id="${esc(m.id)}" title="${asideOn?'Вернуть в полотно':'Исключить из полотна'}" aria-pressed="${asideOn?'true':'false'}">${icon('note',15)}</button>
-      <button class="mini-btn${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${esc(m.id)}" title="Атмосфера сцены">${icon('vibe',15)}</button>
-      <button class="mini-btn" data-action="msg-edit" data-id="${esc(m.id)}" title="Редактировать">${icon('edit',15)}</button>
-      ${body?`<button class="mini-btn" data-action="msg-copy" data-id="${esc(m.id)}" title="Скопировать текст">${icon('copy',15)}</button>`:''}
-      <button class="mini-btn danger" data-action="msg-delete" data-id="${esc(m.id)}" title="Удалить (можно вернуть)">${icon('trash',15)}</button>
+      <button class="mini-btn" data-action="msg-react" data-id="${esc(m.id)}" title="Сердечко" aria-label="Сердечко">${icon('heart',15,!!re[identity])}</button>
+      <button class="mini-btn" data-action="msg-reply" data-id="${esc(m.id)}" title="Ответить" aria-label="Ответить">${icon('reply',15)}</button>
+      <button class="mini-btn${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${esc(m.id)}" title="Атмосфера сцены" aria-label="Атмосфера сцены">${icon('vibe',15)}</button>
+      <button class="mini-btn" data-action="msg-more" data-id="${esc(m.id)}" title="Ещё действия" aria-label="Ещё действия" aria-haspopup="menu">${icon('dots',15)}</button>
     </div>`;
   const t=topicById(m.topicId); const c=t&&t.canon?canonOf(t):null;
   const hasViolation=c&&c.violations.some(v=>v.msgId===m.id&&v.state==='pending');
@@ -669,6 +666,22 @@ function msgHTML(m){
       ${inner}
     </div>
   </div>`;
+}
+/* Редкие действия сообщения живут в меню «⋯» — с подписями, а не значками:
+   иначе под каждым сообщением висит ряд из восьми непонятных иконок. */
+function msgMenuItems(m){
+  const asideOn = !!((m.reactions||{})[ASIDE_KEY]);
+  const items = [];
+  if(m.body) items.push({icon:'copy', label:'Скопировать текст', fn:()=>copyText(m.body||'')});
+  items.push({icon:'edit', label:'Редактировать', fn:()=>{ const mm=msgById(m.id); if(mm&&isPhone()) openEditFull(mm); else startEdit(m.id); }});
+  items.push({icon:'note', label: asideOn?'Вернуть в полотно':'Мимо полотна', fn:()=>toggleAside(m.id)});
+  items.push('-');
+  items.push({icon:'trash', label:'Удалить (можно вернуть)', danger:true, fn:()=>deleteMessages([m.id])});
+  return items;
+}
+function openMsgMenu(anchor, id){
+  const m = msgById(id);
+  if(m) openMenu(anchor, msgMenuItems(m));
 }
 function renderList(scrollBottom=false){
   const list = $('#msg-list'); if(!list || ui.view!=='thread') return;
