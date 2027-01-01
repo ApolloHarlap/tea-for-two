@@ -2201,58 +2201,11 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-action="tools-menu"]'); if(!el) return;
   toolsMenu(el);
 });
-/* ---------- НАСТОЯЩИЕ ПУШИ: Web Push ---------- */
-const VAPID_PUBLIC='BCYAXGZ7NIerdoZQOwM_2iex4OEjkKVfWupx52JTVcxdt87UPfvjBoXFLUoKCsRxTE3ud8PsifJbETAX3j78l_c';
-function urlB64ToUint8(s){
-  const pad='='.repeat((4-s.length%4)%4);
-  const b=atob(s.replace(/-/g,'+').replace(/_/g,'/'));
-  const u=new Uint8Array(b.length);
-  for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i);
-  return u;
-}
-async function pushSubscribe(){
-  if(!('serviceWorker' in navigator)||!('PushManager' in window)){ toast('Браузер не умеет пуши',{icon:'bellOff'}); return false; }
-  const perm=await Notification.requestPermission();
-  if(perm!=='granted'){ toast('Бразер не дал разрешение на уведомления',{icon:'bellOff'}); return false; }
-  const reg=await navigator.serviceWorker.ready;
-  let sub=await reg.pushManager.getSubscription();
-  if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToUint8(VAPID_PUBLIC)});
-  const j=sub.toJSON();
-  if(cloud.client&&cloud.userEmail){
-    const {error}=await cloud.client.from('push_subs').upsert({endpoint:j.endpoint,owner:cloud.userEmail,p256dh:j.keys.p256dh,auth:j.keys.auth});
-    if(error){ cloudErr(error); return false; }
-  }
-  return true;
-}
-async function pushUnsubscribe(){
-  try{
-    const reg=await navigator.serviceWorker.ready;
-    const sub=await reg.pushManager.getSubscription();
-    if(sub){ const ep=sub.endpoint; await sub.unsubscribe(); if(cloud.client) await cloud.client.from('push_subs').delete().eq('endpoint',ep); }
-  }catch(e){}
-}
-async function sendPushNotify(title,body){
-  if(!cloud.client) return;
-  try{
-    const {data}=await cloud.client.from('push_subs').select('endpoint').eq('owner',cloud.userEmail);
-    const mine=(data||[]).map(r=>r.endpoint);
-    await cloud.client.functions.invoke('push-notify',{body:{title,body,tag:'tea4two',except:mine}});
-  }catch(e){}
-}
-const _toggleNotifyPush=toggleNotify;
-toggleNotify=async function(){
-  const before=prefs.notify;
-  await _toggleNotifyPush();
-  if(prefs.notify&&!before){ const ok=await pushSubscribe(); if(ok) toast('Пуши включены: уведомление придёт даже с закрытым приложением',{icon:'bell',dur:7000}); }
-  if(!prefs.notify&&before){ await pushUnsubscribe(); }
-};
-const _sendMessagePush=sendMessage;
-sendMessage=async function(){
-  const r=await _sendMessagePush();
-  const m=state.messages[state.messages.length-1];
-  if(m&&m.author===identity) sendPushNotify('Чай на двоих', P(identity).name+': '+oneLine(m.body||'[фото]',80));
-  return r;
-};
+/* Уведомления о новых сообщениях живут в Telegram-боте (см. worker/README.md):
+   Supabase Database Webhook → Cloudflare Worker → Telegram Bot API. В браузере
+   push не используется — он требовал отдельную edge-функцию и таблицу push_subs,
+   которых в проекте нет. Локальная подсказка на этом устройстве (Notification API)
+   остаётся в обёртке toast() выше и работает без сервера. */
 /* ---------- watchdog: backoff, честный статус, авто-возврат ---------- */
 let wdTimer=null, wdProbing=false, wdWasDown=false, wdStep=0;
 let cloudCheckBusy=false;
@@ -3107,64 +3060,46 @@ async function vkRun(list,map,skip){
     return baseReader.apply(this,arguments);
   };
 })();
-/* ---------- очередь подписки: телефон ляжет в push_subs даже после сетевого сбоя ---------- */
-const PUSH_PENDING_KEY='tea-push-pending';
-function pushPendingSave(j){ try{ localStorage.setItem(PUSH_PENDING_KEY, JSON.stringify(j)); }catch(e){} }
-function pushPendingLoad(){ try{ return JSON.parse(localStorage.getItem(PUSH_PENDING_KEY)||'null'); }catch(e){ return null; } }
-function pushPendingClear(){ try{ localStorage.removeItem(PUSH_PENDING_KEY); }catch(e){} }
-async function pushFlushPending(){
-  if(!cloud.client||!cloud.userEmail) return;
-  const j=pushPendingLoad(); if(!j||!j.endpoint) return;
-  const {error}=await cloud.client.from('push_subs').upsert({endpoint:j.endpoint,owner:cloud.userEmail,p256dh:j.keys&&j.keys.p256dh,auth:j.keys&&j.keys.auth});
-  if(!error) pushPendingClear();
-}
-const _pushSubscribeQueue=pushSubscribe;
-pushSubscribe=async function(){
-  const r=await _pushSubscribeQueue();
-  try{
-    const reg=await navigator.serviceWorker.ready;
-    const sub=await reg.pushManager.getSubscription();
-    if(sub) pushPendingSave(sub.toJSON());
-    await pushFlushPending();
-  }catch(e){}
-  return r;
-};
-const _wdUpFlush=wdUp;
-wdUp=function(){ const r=_wdUpFlush.apply(this,arguments); pushFlushPending(); return r; };
-const _cloudProceedFlush=cloudProceed;
-cloudProceed=async function(){ const r=await _cloudProceedFlush.apply(this,arguments); pushFlushPending(); return r; };
-window.addEventListener('online',()=>pushFlushPending());
-window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
-/* ---------- шапка темы на телефоне ----------
+/* ---------- шапка темы: приклеена и на телефоне, и на компьютере ----------
    Раньше шапку переносили в body и включали position:fixed: документ менял
    высоту на высоту шапки, и экран дёргался при каждом переезде, а сама шапка
-   успевала уехать. Теперь шапка остаётся на месте, место под неё держит
-   распорка той же высоты — высота документа не меняется вообще. Класс с
-   !important нужен потому, что полотно чистит инлайновый position у шапки. */
+   успевала уехать. Sticky не спасает: у #main стоит overflow-x:clip, поэтому
+   липкий элемент не липнет и на десктопе уезжает вместе с текстом.
+   Теперь шапка остаётся на месте с position:fixed, а её место в потоке держит
+   распорка той же высоты — высота документа не меняется вообще. Геометрию
+   (left/width) берём у распорки: она всегда стоит там, где шапка стояла бы в
+   потоке, поэтому на десктопе шапка остаётся в колонке контента, а на телефоне
+   растягивается на всю ширину (правило в css). Класс, а не инлайн-стили,
+   потому что полотно (rcBuild) чистит инлайновый position. */
 (function(){
   let bar=null, spacer=null, ro=null;
   const headerH=()=>{
     const hdr=document.querySelector('#app-header');
     return Math.round((hdr&&hdr.getBoundingClientRect().height)||0);
   };
-  const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
   const drop=()=>{
     if(ro){ ro.disconnect(); ro=null; }
-    if(bar){ bar.classList.remove('is-bar-pinned'); bar.style.removeProperty('--pin-top'); }
+    if(bar){
+      bar.classList.remove('is-bar-pinned');
+      ['--pin-top','--pin-left','--pin-width'].forEach(v=>bar.style.removeProperty(v));
+    }
     if(spacer){ spacer.remove(); spacer=null; }
     bar=null;
   };
-  /* Высота шапки в потоке = height + margin-bottom. Пока шапка приклеена,
-     margin обнулён классом, поэтому отступ запоминаем один раз и держим на
-     распорке — иначе контент под шапкой сдвигался бы на эти 16px. */
+  /* Распорка — эталон «как было в потоке»: у неё те же left/width и та же
+     высота, что у шапки до приклеивания. */
   const sync=()=>{
     if(!bar||!spacer) return;
+    const r=spacer.getBoundingClientRect();
+    bar.style.setProperty('--pin-left', Math.round(r.left)+'px');
+    bar.style.setProperty('--pin-width', Math.round(r.width)+'px');
+    bar.style.setProperty('--pin-top', headerH()+'px');
     const h=Math.round(bar.getBoundingClientRect().height);
     if(h>0) spacer.style.height=h+'px';
   };
   const apply=()=>{
     const b=document.querySelector('.thread-top');
-    if(!b || ui.view!=='thread' || !isMobile()){ drop(); return; }
+    if(!b || ui.view!=='thread'){ drop(); return; }
     if(bar!==b){
       drop();
       bar=b;
@@ -3175,7 +3110,6 @@ window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
       if(b.parentElement) b.parentElement.insertBefore(spacer,b);
       if(typeof ResizeObserver==='function'){ ro=new ResizeObserver(sync); ro.observe(b); }
     }
-    b.style.setProperty('--pin-top',headerH()+'px');
     b.classList.add('is-bar-pinned');
     sync();
   };
@@ -3186,7 +3120,7 @@ window.addEventListener('load',()=>setTimeout(pushFlushPending,1500));
   renderReaderPage=function(){ drop(); const r=baseRenderReader.apply(this,arguments); apply(); return r; };
   const baseRenderList=renderList;
   renderList=function(){ const r=baseRenderList.apply(this,arguments); if(bar) sync(); return r; };
-  window.addEventListener('resize',()=>{ if(!isMobile()) drop(); else apply(); });
+  window.addEventListener('resize',()=>{ if(bar) apply(); });
   if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(bar) sync(); });
 })();
 /* ---------- кнопка «В начало» для развёрнутых длинных сообщений (v2) ---------- */

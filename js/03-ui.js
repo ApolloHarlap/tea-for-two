@@ -1989,7 +1989,7 @@ if(window.visualViewport){
   window.visualViewport.addEventListener('scroll', syncDrawerViewport);
 }
 
-const DRAWER_SECTION_DEFAULTS = {pair:true, look:true, cloud:true, updates:true, nightly:false, data:false};
+const DRAWER_SECTION_DEFAULTS = {pair:true, look:true, notify:true, cloud:true, updates:true, nightly:false, data:false};
 function drawerSectionOpen(id){
   const v = prefs.drawerSections && prefs.drawerSections[id];
   return typeof v === 'boolean' ? v : !!DRAWER_SECTION_DEFAULTS[id];
@@ -2008,6 +2008,50 @@ function toggleDrawerSection(id, btn){
   }
 }
 
+/* ---------- Уведомления в Telegram ----------
+   Бот живёт вне приложения: Supabase Database Webhook → Cloudflare Worker →
+   Telegram Bot API (см. worker/README.md). Приложению остаётся ссылка на бота:
+   её сохраняем в prefs, чтобы не править код ради смены имени бота. */
+function tgBotLink(){
+  const raw = String(prefs.tgBot || TG_BOT || '').trim();
+  if(!raw) return '';
+  if(/^https?:\/\//i.test(raw)) return raw;
+  return 'https://t.me/' + raw.replace(/^@/,'');
+}
+function tgCardHTML(){
+  const link = tgBotLink();
+  return `
+    <div class="d-note">Когда второй человек пишет, бот присылает уведомление в Telegram — даже если приложение закрыто. Текст сообщения не уходит: только «пришло сообщение», «пришло фото» или «заметка мимо полотна», и кнопка «Открыть Чай».</div>
+    <div class="field" style="margin-top:12px"><label>Ссылка на бота</label>
+      <input class="input" id="tg-bot" placeholder="https://t.me/ваш_бот или @имя_бота" value="${esc(prefs.tgBot||TG_BOT||'')}" spellcheck="false" autocomplete="off">
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn btn-primary btn-sm" id="tg-open" ${link?'':'disabled'}>${icon('send',14)} Открыть бота</button>
+      <button class="btn btn-soft btn-sm" id="tg-save">${icon('check',14)} Сохранить ссылку</button>
+    </div>
+    <div class="d-note" style="margin-top:10px">Звук — в самом Telegram: чат с ботом → ⋮ → «Включить звук» (или «Уведомления» → звук). Если сообщения не приходят, проверьте, что в боте отправлено <b>/start</b> и что бот не в архиве.</div>
+    <div class="d-note">Настройка бота (Supabase Webhook + Cloudflare Worker) делается один раз вдвоём — инструкция в <b>worker/README.md</b>.</div>`;
+}
+function bindTgCard(){
+  const inp = $('#tg-bot'), save = $('#tg-save'), open = $('#tg-open');
+  if(!inp || !save) return;
+  const sync = ()=>{
+    const link = tgBotLink();
+    if(open){ open.disabled = !link; open.dataset.link = link; }
+  };
+  inp.addEventListener('input', sync);
+  save.addEventListener('click', ()=>{
+    prefs.tgBot = inp.value.trim();
+    LS.set(K.prefs, prefs);
+    sync();
+    toast(prefs.tgBot ? 'Ссылка на бота сохранена' : 'Ссылка на бота очищена', {icon:'check'});
+  });
+  if(open) open.addEventListener('click', ()=>{
+    const link = open.dataset.link;
+    if(link) window.open(link, '_blank', 'noopener');
+  });
+  sync();
+}
 function renderDrawer(){
   const d = $('#drawer');
   const scroll = d.querySelector('.drawer-body') ? d.querySelector('.drawer-body').scrollTop : 0;
@@ -2033,6 +2077,9 @@ function renderDrawer(){
           <button data-th="night" class="${night?'on':''}">${icon('moon',15)} Ночь</button>
         </div>
         <div class="switch-row" style="margin-top:12px"><span>Звуки событий</span><button class="switch ${state.settings.sound?'on':''}" id="sound-sw" role="switch" aria-checked="${state.settings.sound}"></button></div>
+      </div>
+      <div class="d-section"><h4>${icon('send',15)} Уведомления в Telegram</h4>
+        ${tgCardHTML()}
       </div>
       <div class="d-section"><h4>${icon('cloud',15)} Облако</h4>
         ${typeof cloudStatusHTML==='function'?cloudStatusHTML():''}
@@ -2107,7 +2154,7 @@ function renderDrawer(){
       </div>
       ${creds.url&&creds.key?`<button class="btn btn-soft btn-sm drawer-clear" id="sb-clear">${icon('trash',14)} Очистить конфиг</button>`:''}
     </div>`;
-  const secIds=['pair','look','cloud','updates','nightly','data'];
+  const secIds=['pair','look','notify','cloud','updates','nightly','data'];
   d.querySelectorAll('.drawer-body > .d-section').forEach((sec,i)=>{
     const id=secIds[i], h4=sec.querySelector('h4'); if(!h4) return;
     sec.dataset.sec=id;
@@ -2148,6 +2195,7 @@ function renderDrawer(){
   }));
   d.querySelectorAll('[data-th]').forEach(b=>b.addEventListener('click', ()=>{ setTheme(b.dataset.th); renderDrawer(); }));
   $('#sound-sw').addEventListener('click', ()=>{ toggleSound(); renderDrawer(); });
+  bindTgCard();
   const usageBtn = $('#cloud-usage-refresh');
   if(usageBtn) usageBtn.addEventListener('click', ()=>refreshCloudUsage(true));
   if(cloud.client && !cloud.needsLogin && typeof refreshCloudUsage==='function') refreshCloudUsage(false);

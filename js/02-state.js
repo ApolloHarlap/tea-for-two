@@ -10,6 +10,7 @@ if(!prefs.drafts) prefs.drafts={};
 if(!prefs.authorByTopic) prefs.authorByTopic={};
 if(!prefs.sort) prefs.sort='manual';
 if(!prefs.readPos) prefs.readPos={};
+if(typeof prefs.tgBot!=='string') prefs.tgBot='';
 if(!prefs.drawerSections) prefs.drawerSections={};
 
 /* ---------- надгробия ----------

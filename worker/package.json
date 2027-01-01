@@ -1,0 +1,6 @@
+{
+  "name": "tea-tg-notify",
+  "private": true,
+  "type": "module",
+  "description": "Supabase Database Webhook -> Telegram Bot API для «Чай на двоих»"
+}
