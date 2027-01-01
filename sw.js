@@ -1,4 +1,8 @@
-const CACHE = 'tea4two-v42';
+/* Имя корзины выводится из версии, с которой зарегистрирован воркер
+   (js/09-extras.js → registerSW: sw.js?v=APP_VERSION). Один источник версии:
+   js/01-core.js → APP_VERSION. Старые корзины удаляются в activate. */
+const VERSION = ((new URL(self.location.href).searchParams.get('v')) || '0').replace(/[^0-9A-Za-z._-]/g, '');
+const CACHE = 'tea4two-v' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './css/theme.css', './css/base.css', './css/components.css', './css/extras.css', './css/custom.css', './css/vibe.css', './css/tour.css',
   './js/01-core.js', './js/02-state.js', './js/18-media.js', './js/03-ui.js', './js/12-proxy.js', './js/04-cloud.js', './js/05-ai.js',
@@ -21,7 +25,11 @@ const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './assets/emojis-xhs/good-night.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})));
+  /* cache:'reload' — тянем с сервера, минуя HTTP-кеш: иначе новый воркер
+     может установиться со старыми файлами. Один промах не ломает установку. */
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(
+    ASSETS.map(url => c.add(new Request(url, {cache:'reload'})).catch(() => {}))
+  )));
 });
 
 self.addEventListener('activate', e => {
@@ -49,17 +57,22 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(r => {
       const cp = r.clone();
-      caches.open(CACHE).then(c => c.put('./index.html', cp));
+      caches.open(CACHE).then(c => c.put('./index.html', cp)).catch(() => {});
       return r;
     }).catch(() => caches.match('./index.html').then(r => r || caches.match('./'))));
     return;
   }
 
-  e.respondWith(caches.match(req, {ignoreSearch:true}).then(hit => hit || fetch(req).then(r => {
-    const cp = r.clone();
-    caches.open(CACHE).then(c => c.put(req, cp));
-    return r;
-  })));
+  /* Статика: отдаём из кэша сразу и параллельно обновляем его с сервера
+     (stale-while-revalidate), чтобы файл никогда не залипал навсегда.
+     waitUntil держит воркер живым, пока обновление не запишется в кэш. */
+  e.respondWith(caches.match(req, {ignoreSearch:true}).then(hit => {
+    const net = fetch(req);
+    e.waitUntil(net.then(r => {
+      if(r && r.ok) return caches.open(CACHE).then(c => c.put(req, r.clone())).catch(() => {});
+    }).catch(() => {}));
+    return hit || net;
+  }));
 });
 self.addEventListener('push',e=>{
   let d={};

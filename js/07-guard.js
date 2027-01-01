@@ -15,8 +15,16 @@ const nbAll=()=>NB.tx('readonly',s=>s.getAll());
 const nbPut=v=>NB.tx('readwrite',s=>s.put(v));
 const nbDel=id=>NB.tx('readwrite',s=>s.delete(id));
 function nightlyCfg(){ return state.settings.nightly || (state.settings.nightly={enabled:true,hour:4,download:false,lastRun:0,lastChange:0}); }
+let nbQuiet = false;
 const _persistOrig=persist;
-persist=function(){ nightlyCfg().lastChange=Date.now(); return _persistOrig(); };
+persist=function(){ if(!nbQuiet) nightlyCfg().lastChange=Date.now(); return _persistOrig(); };
+/* Сохранение отметки о снимке: пишем архив, но не выдаём это за изменение данных,
+   иначе lastChange всегда оказывается новее lastRun и снимок делается каждый день. */
+function nbSaveRun(ts){
+  nbQuiet = true;
+  try{ nightlyCfg().lastRun = ts; persist(); }
+  finally{ nbQuiet = false; }
+}
 function nbBoundary(){ const n=nightlyCfg(); const b=new Date(); b.setHours(n.hour,0,0,0); if(b.getTime()>Date.now()) b.setDate(b.getDate()-1); return b.getTime(); }
 async function nightlyRun(reason){
   const n=nightlyCfg();
@@ -25,7 +33,7 @@ async function nightlyRun(reason){
     data:{profiles:JSON.parse(JSON.stringify(state.profiles)),topics:JSON.parse(JSON.stringify(state.topics)),messages:JSON.parse(JSON.stringify(state.messages))}};
   let internal=false;
   if(NB.ok){ await nbPut(snap); const all=(await nbAll())||[]; all.sort((a,b)=>b.at-a.at); for(const s of all.slice(7)) await nbDel(s.id); internal=true; }
-  n.lastRun=Date.now(); persist();
+  nbSaveRun(Date.now());
   let filed=false;
   if(n.download){ try{ downloadBlob(new Blob([JSON.stringify({app:'tea-for-two',version:1,exportedAt:snap.at,nightly:true,profiles:snap.data.profiles,topics:snap.data.topics,messages:snap.data.messages},null,2)],{type:'application/json'}),`tea-copy-${day}.json`); filed=true; }catch(e){} }
   renderFooter(); if($('#drawer').classList.contains('show')) renderDrawer();
@@ -33,7 +41,16 @@ async function nightlyRun(reason){
   play(internal?'success':'error');
 }
 function nightlyTick(){ const n=nightlyCfg(); if(!n.enabled)return; const b=nbBoundary(); if(n.lastRun<b && n.lastChange>n.lastRun) nightlyRun('auto'); }
-async function nightlyBoot(){ await NB.open(); nightlyCfg(); nightlyTick(); setInterval(nightlyTick,60000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) nightlyTick(); }); }
+async function nightlyBoot(){
+  await NB.open();
+  const n=nightlyCfg();
+  /* Самый первый запуск: не снимаем копию и не показываем тост поверх
+     приветствия — просто запоминаем точку отсчёта. */
+  if(!n.lastRun) nbSaveRun(Date.now());
+  else nightlyTick();
+  setInterval(nightlyTick,60000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) nightlyTick(); });
+}
 async function renderNightlyList(){
   const box=$('#nb-list'); if(!box)return;
   if(prefs.nbOpen==null) prefs.nbOpen=false;

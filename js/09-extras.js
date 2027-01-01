@@ -135,7 +135,10 @@ function watchSWWorker(worker){
 function registerSW(){
   if(!('serviceWorker' in navigator) || location.protocol==='file:') return;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(swReloading) location.reload(); });
-  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+  /* Версия в URL скрипта — единственный переключатель кэша: меняется APP_VERSION,
+     браузер видит новый sw.js, ставит новый воркер с новой корзиной и чистит старую. */
+  const url='sw.js?v='+encodeURIComponent(APP_VERSION);
+  navigator.serviceWorker.register(url,{updateViaCache:'none'}).then(reg=>{
     swReg=reg;
     if(reg.waiting) showSWUpdate(reg.waiting);
     if(reg.installing) watchSWWorker(reg.installing);
@@ -338,7 +341,7 @@ document.addEventListener('keydown',e=>{
 });
 
 function appBoot(){
-  renderHeader(); decorateUnread(); renderOfflineBadge(); registerSW();
+  renderHeader(); decorateUnread(); renderOfflineBadge(); registerSW(); scheduleCleanupTimer();
   setInterval(()=>{ if(cloud.subscribed) flushOutbox(); renderOfflineBadge(); },20000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.view==='thread') markTopicRead(ui.topicId); });
 }
@@ -1417,6 +1420,66 @@ function collectStateStoragePaths(st){
   });
   return out;
 }
+/* Локальные (IndexedDB) ссылки: ключи без префикса idb:. */
+function collectLocalKeys(v, out){
+  if(!v || typeof v!=='string' || !window.Media) return;
+  if(Media.isRef(v)){ out.add(v.slice(Media.REF.length)); return; }
+  if(Media.isFile(v)){ const f = Media.parseFile(v); if(f) collectLocalKeys(f.d, out); }
+}
+function collectStateLocalKeys(st, out){
+  out = out || new Set();
+  (st.messages || []).forEach(m=>{
+    collectLocalKeys(m.image, out);
+    (m.images || []).forEach(v=>collectLocalKeys(v, out));
+  });
+  (st.topics || []).forEach(t=>{
+    collectLocalKeys(t.cover, out);
+    (t.notes || []).forEach(n=>collectLocalKeys(n.image, out));
+  });
+  return out;
+}
+function collectObjectLocalKeys(obj, out){
+  if(!obj || typeof obj!=='object') return out;
+  if(Array.isArray(obj)){ obj.forEach(v=>collectObjectLocalKeys(v, out)); return out; }
+  Object.values(obj).forEach(v=>{
+    if(typeof v==='string') collectLocalKeys(v, out);
+    else if(v && typeof v==='object') collectObjectLocalKeys(v, out);
+  });
+  return out;
+}
+/* Ключ считается занятым, если на него ссылается живое состояние, ночная копия
+   (иначе откат даст битые картинки) или очередь отправки в облако — но только для
+   тех записей, которые ещё существуют: операция про удалённое сообщение файл не спасает. */
+function collectOutboxLocalKeys(out){
+  const ops = LS.get(OUTBOX_KEY, []);
+  if(!Array.isArray(ops) || !state) return out;
+  const aliveMsgs = new Set((state.messages || []).map(m=>m.id));
+  const aliveTopics = new Set((state.topics || []).map(t=>t.id));
+  ops.forEach(op=>{
+    const args = op && Array.isArray(op.args) ? op.args : [];
+    args.forEach(arg=>{
+      (Array.isArray(arg) ? arg : [arg]).forEach(row=>{
+        if(!row || typeof row!=='object') return;
+        const isMsg = 'ts' in row || 'topicId' in row;
+        const isTopic = 'title' in row;
+        if(isMsg && !aliveMsgs.has(row.id)) return;
+        if(isTopic && !aliveTopics.has(row.id)) return;
+        collectObjectLocalKeys(row, out);
+      });
+    });
+  });
+  return out;
+}
+async function liveLocalKeys(){
+  const out = state ? collectStateLocalKeys(state) : new Set();
+  try{
+    if(typeof nbAll==='function') ((await nbAll()) || []).forEach(s=>{
+      if(s && s.data) collectStateLocalKeys(s.data, out);
+    });
+  }catch(e){}
+  try{ collectOutboxLocalKeys(out); }catch(e){}
+  return out;
+}
 async function deleteStoragePaths(paths){
   if(!cloud.client || !paths.length) return {ok:0, failed:[]};
   const list = [...new Set(paths)].filter(Boolean);
@@ -1434,24 +1497,40 @@ async function deleteStoragePaths(paths){
   return {ok, failed};
 }
 async function processMediaCleanup(){
-  if(cleanupBusy || !cloud.client || cloud.needsLogin || !state || !cleanupQueue.length) return;
+  if(cleanupBusy || !state || !cleanupQueue.length) return;
   cleanupBusy = true;
   try{
     const now = Date.now();
-    const due = cleanupQueue.filter(x=>x.at<=now);
+    const due = cleanupQueue.filter(x=> Number(x.at)<=now);
     if(!due.length){ scheduleCleanupTimer(); return; }
-    const still = collectStateStoragePaths(state);
-    const targets = due.filter(x=>!still.has(x.path));
-    cleanupQueue = cleanupQueue.filter(x=>x.at>now);
+    cleanupQueue = cleanupQueue.filter(x=> Number(x.at)>now);
     LS.set(CLEANUP_KEY, cleanupQueue);
-    if(!targets.length){ scheduleCleanupTimer(); return; }
-    const res = await deleteStoragePaths(targets.map(x=>x.path));
-    if(res.failed.length){
-      const retryAt = Date.now()+60000;
-      res.failed.forEach(f=>cleanupQueue.push({path:f.path, at:retryAt}));
+
+    const stillCloud = collectStateStoragePaths(state);
+    const cloudTargets = [...new Set(due.filter(x=>x.path && !stillCloud.has(x.path)).map(x=>x.path))];
+    const stillLocal = await liveLocalKeys();
+    const localTargets = [...new Set(due.filter(x=>x.key && !stillLocal.has(x.key)).map(x=>x.key))];
+
+    if(localTargets.length && window.Media && typeof Media.delete==='function'){
+      try{
+        const gone = await Media.delete(localTargets);
+        if(gone) console.info('media cleanup: удалено локальных файлов —', gone);
+      }catch(e){ console.warn('media cleanup failed:', e); }
+    }
+
+    if(cloudTargets.length){
+      if(!cloud.client || cloud.needsLogin){
+        cloudTargets.forEach(path=>cleanupQueue.push({path, at: Date.now()+60000}));
+      } else {
+        const res = await deleteStoragePaths(cloudTargets);
+        if(res.failed.length){
+          const retryAt = Date.now()+60000;
+          res.failed.forEach(f=>cleanupQueue.push({path:f.path, at:retryAt}));
+          console.warn('storage cleanup failed:', res.failed);
+          toast(`Не удалось удалить файлов из Storage: ${res.failed.length}`, {icon:'warning',dur:8000});
+        }
+      }
       LS.set(CLEANUP_KEY, cleanupQueue);
-      console.warn('storage cleanup failed:', res.failed);
-      toast(`Не удалось удалить файлов из Storage: ${res.failed.length}`, {icon:'warning',dur:8000});
     }
     scheduleCleanupTimer();
   } finally {
@@ -1460,18 +1539,22 @@ async function processMediaCleanup(){
 }
 function queueMediaCleanup(removedMsgs, removedTopics){
   const paths = new Set();
+  const keys = new Set();
   (removedMsgs || []).forEach(m=>{
     collectStoragePaths(m.image, paths);
-    (m.images || []).forEach(v=>collectStoragePaths(v, paths));
+    collectLocalKeys(m.image, keys);
+    (m.images || []).forEach(v=>{ collectStoragePaths(v, paths); collectLocalKeys(v, keys); });
   });
   (removedTopics || []).forEach(t=>{
     collectStoragePaths(t.cover, paths);
-    (t.notes || []).forEach(n=>collectStoragePaths(n.image, paths));
+    collectLocalKeys(t.cover, keys);
+    (t.notes || []).forEach(n=>{ collectStoragePaths(n.image, paths); collectLocalKeys(n.image, keys); });
   });
-  if(!paths.size) return;
+  if(!paths.size && !keys.size) return;
   const at = Date.now()+9000;
-  const map = new Map(cleanupQueue.map(x=>[x.path,x]));
+  const map = new Map(cleanupQueue.map(x=>[x.path||('idb/'+x.key),x]));
   paths.forEach(path=>map.set(path,{path,at}));
+  keys.forEach(key=>map.set('idb/'+key,{key,at}));
   cleanupQueue = [...map.values()];
   LS.set(CLEANUP_KEY, cleanupQueue);
   scheduleCleanupTimer();
