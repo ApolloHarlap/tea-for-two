@@ -289,26 +289,167 @@ toast=function(text,opts){
 };
 
 const OUTBOX_KEY='tea4two.outbox';
-let outbox=LS.get(OUTBOX_KEY,[]);
+/* Вставки и правки — «состояние»: устаревшие можно выбросить, актуальное всё равно в state.
+   Удаления — «факты»: выброшенное удаление вернёт сообщение из облака, поэтому лимит
+   отдельный и куда больше, а подстраховкой работают надгробия (prefs.tomb). */
+const OUTBOX_OPS = {
+  dbInsertTopic:'push', dbUpdateTopic:'push', dbUpsertTopics:'push',
+  dbInsertMsgs:'push', dbUpdateMsg:'push', dbUpsertProfiles:'push',
+  dbDeleteTopic:'sync', dbDeleteMsgs:'sync'
+};
+const OUTBOX_PUSH_MAX = 400, OUTBOX_SYNC_MAX = 2000, OUTBOX_TRIES_MAX = 6;
+let outbox = loadOutbox();
+let flushBusy = false, flushTimer = 0, flushFails = 0;
+
+function loadOutbox(){
+  const list = LS.get(OUTBOX_KEY, []);
+  if(!Array.isArray(list)) return [];
+  return list.filter(op => op && typeof op.fn === 'string' && OUTBOX_OPS[op.fn]);
+}
+function saveOutbox(){ LS.set(OUTBOX_KEY, outbox); renderOfflineBadge(); }
+function trimOutbox(){
+  const count = kind => outbox.reduce((n,op)=>n + (OUTBOX_OPS[op.fn]===kind ? 1 : 0), 0);
+  const cut = (kind, limit) => {
+    let drop = count(kind) - limit;
+    if(drop <= 0) return;
+    outbox = outbox.filter(op => { if(drop > 0 && OUTBOX_OPS[op.fn] === kind){ drop--; return false; } return true; });
+  };
+  cut('push', OUTBOX_PUSH_MAX);
+  if(count('sync') > OUTBOX_SYNC_MAX){
+    console.warn('outbox: удалений больше лимита, самые старые срезаны — их довыполнят надгробия');
+    cut('sync', OUTBOX_SYNC_MAX);
+  }
+}
+function queueRetry(fn, args){
+  try{ outbox.push({fn, args:JSON.parse(JSON.stringify(args || [])), at:Date.now()}); }
+  catch(e){ console.warn('outbox: операция не сериализуется', fn, e); return false; }
+  trimOutbox(); saveOutbox();
+  return true;
+}
 ['dbInsertTopic','dbUpdateTopic','dbUpsertTopics','dbDeleteTopic','dbInsertMsgs','dbUpdateMsg','dbDeleteMsgs','dbUpsertProfiles'].forEach(name=>{
   const orig=window[name];
   if(typeof orig!=='function') return;
   window[name]=function(){
     const args=Array.prototype.slice.call(arguments);
     if(!cloud.client){
-      outbox.push({fn:name,args:JSON.parse(JSON.stringify(args))});
-      if(outbox.length>400) outbox=outbox.slice(-400);
-      LS.set(OUTBOX_KEY,outbox); renderOfflineBadge(); return;
+      queueRetry(name, args);
+      return Promise.resolve({ok:false, offline:true, transient:true, queued:true});
     }
-    return orig.apply(null,args);
+    const res = orig.apply(null, args);
+    if(flushBusy || !res || typeof res.then !== 'function') return res;
+    /* Сеть моргнула на прямой записи — операция не потеряется: встанет в очередь. */
+    return res.then(r => {
+      if(r && r.ok === false && r.transient && !r.queued) queueRetry(name, args);
+      return r;
+    });
   };
 });
-function flushOutbox(){
-  if(!cloud.client || !outbox.length) return;
-  const q=outbox; outbox=[]; LS.set(OUTBOX_KEY,outbox);
-  q.forEach(op=>{ const f=window[op.fn]; if(typeof f==='function'){ try{ f.apply(null,op.args); }catch(e){} } });
-  renderOfflineBadge();
-  toast('Из офлайн-очереди отправлено: '+q.length,{icon:'cloud'});
+/* Метку снимаем, когда строку осознанно записывают обратно: undo удаления,
+   импорт, пересоздание темы. Иначе правки с другого устройства отфильтруются. */
+function tombClearFor(fn, args){
+  const list = Array.isArray(args) ? args : [];
+  const pick = v => (Array.isArray(v) ? v : [v]);
+  const ids = v => pick(v).map(x => (x && typeof x==='object') ? x.id : null).filter(Boolean);
+  if(fn==='dbInsertMsgs' || fn==='dbUpdateMsg') return tombClear('msg', ids(list[0]));
+  if(fn==='dbUpsertTopics' || fn==='dbInsertTopic' || fn==='dbUpdateTopic') return tombClear('topic', ids(list[0]));
+  return false;
+}
+['dbInsertMsgs','dbUpdateMsg','dbUpsertTopics','dbInsertTopic','dbUpdateTopic'].forEach(name=>{
+  const orig=window[name];
+  if(typeof orig!=='function') return;
+  window[name]=function(){
+    if(cloud.client) tombClearFor(name, Array.prototype.slice.call(arguments));
+    return orig.apply(null, arguments);
+  };
+});
+/* Надгробия ставим поверх очереди: удаление фиксируется и офлайн, и онлайн. */
+['dbDeleteMsgs','dbDeleteTopic'].forEach(name=>{
+  const orig=window[name];
+  if(typeof orig!=='function') return;
+  window[name]=function(arg){
+    const ids = Array.isArray(arg) ? arg : [arg];
+    tombAdd(name==='dbDeleteTopic' ? 'topic' : 'msg', ids);
+    return orig.apply(null, arguments);
+  };
+});
+/* Досылаем удаления, которые уже выпали из очереди или потерялись при сбросе очереди. */
+let tombSending = false;
+async function flushTombstones(){
+  if(tombSending || !cloud.client) return;
+  const msgs = tombIds('msg'), topics = tombIds('topic');
+  if(!msgs.length && !topics.length) return;
+  const last = Number(LS.get('tea4two.tombSent', 0)) || 0;
+  if(Date.now() - last < 30000) return;
+  tombSending = true;
+  try{
+    const chunks = a => { const out=[]; for(let i=0;i<a.length;i+=100) out.push(a.slice(i,i+100)); return out; };
+    for(const part of chunks(msgs)){ const {error} = await cloud.client.from('messages').delete().in('id', part); if(error) throw error; }
+    for(const part of chunks(topics)){ const {error} = await cloud.client.from('topics').delete().in('id', part); if(error) throw error; }
+    LS.set('tea4two.tombSent', Date.now());
+  }catch(e){ console.warn('tombstones:', e); }
+  finally{ tombSending = false; }
+}
+function scheduleFlush(ms){
+  if(flushTimer) return;
+  flushTimer = setTimeout(()=>{ flushTimer=0; flushOutbox(); }, ms);
+}
+function scheduleBackoff(){
+  scheduleFlush(Math.min(120000, 5000 * Math.pow(2, Math.min(flushFails, 5))));
+}
+/* Одна операция: сеть → повторить позже, невыгруженное вложение → строку не шлём,
+   смысловая ошибка (RLS, кривая колонка) → повторять бесполезно. */
+async function runOutboxOp(op){
+  const fn = window[op.fn];
+  if(typeof fn !== 'function') return {ok:true, skipped:true};
+  let res;
+  try{ res = await fn.apply(null, op.args); }
+  catch(e){ console.warn('outbox:', op.fn, e); return {ok:false, transient:true}; }
+  if(res === undefined || res === null) return {ok:true};
+  if(typeof res !== 'object') return {ok:true};
+  if(res.mediaPending) return res;
+  if(res.offline) return {ok:false, transient:true};
+  if(res.ok === false) return {ok:false, transient: !!res.transient};
+  tombClearFor(op.fn, op.args);
+  return {ok:true};
+}
+async function flushOutbox(){
+  if(flushBusy || !cloud.client || !outbox.length) return;
+  flushBusy = true;
+  let sent = 0, dropped = 0;
+  try{
+    while(outbox.length){
+      const op = outbox[0];
+      const res = await runOutboxOp(op);
+      if(res && (res.transient || res.mediaPending)){
+        op.tries = (op.tries||0) + 1;
+        if(op.tries > OUTBOX_TRIES_MAX){
+          outbox.shift(); dropped++;
+          toast(res.mediaPending
+            ? 'Вложение не удалось отправить — сообщение осталось только на этом устройстве'
+            : 'Часть офлайн-очереди не ушла в облако — данные остались на этом устройстве',
+            {icon:'warning', dur:9000});
+        } else {
+          flushFails++;
+          outbox.shift(); outbox.push(op);   // в конец, чтобы одно «тяжёлое» не держало остальное
+          saveOutbox();
+          scheduleBackoff();
+          break;
+        }
+        saveOutbox();
+        continue;
+      }
+      outbox.shift(); sent++;
+      saveOutbox();
+    }
+  } finally {
+    flushBusy = false;
+  }
+  if(sent){
+    flushFails = 0;
+    toast('Из офлайн-очереди отправлено: '+sent, {icon:'cloud'});
+    flushTombstones();
+  }
+  if(dropped) renderOfflineBadge();
 }
 function renderOfflineBadge(){
   const h=$('#app-header'); if(!h) return;
@@ -342,7 +483,8 @@ document.addEventListener('keydown',e=>{
 
 function appBoot(){
   renderHeader(); decorateUnread(); renderOfflineBadge(); registerSW(); scheduleCleanupTimer();
-  setInterval(()=>{ if(cloud.subscribed) flushOutbox(); renderOfflineBadge(); },20000);
+  /* Раньше очередь выгружалась только при живом realtime: в режиме опроса она висела. */
+  setInterval(()=>{ if(cloud.client) flushOutbox(); renderOfflineBadge(); },20000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.view==='thread') markTopicRead(ui.topicId); });
 }
 window.addEventListener('load',appBoot);
@@ -1373,13 +1515,16 @@ function isLocalMedia(v){
   return false;
 }
 function mediaErrorText(e){ return String((e && e.message) || e || 'неизвестная ошибка'); }
-function mediaFail(errors, label, error){
-  const item = {label:label, error:mediaErrorText(error)};
+function mediaFail(errors, label, error, ownerId){
+  const item = {label:label, error:mediaErrorText(error), id: ownerId||''};
   if(Array.isArray(errors)) errors.push(item); else console.warn('media:', label, error);
 }
+let mediaErrAt = 0;
 function showMediaErrors(errors, title){
   if(!errors || !errors.length) return;
   console.warn('media errors:', errors);
+  if(Date.now() - mediaErrAt < 60000) return;
+  mediaErrAt = Date.now();
   const text = errors.slice(0,3).map(e=>e.label + (e.error ? ' — ' + e.error : '')).join(' · ');
   toast(`${title||'Не удалось отправить в облако'}: ${errors.length}. ${text}`, {icon:'warning',dur:10000});
 }
@@ -1597,55 +1742,89 @@ async function teaMsgRow(m, errors){
       const f=Media.parseFile(v);
       if(f && isLocalMedia(f.d)){
         try{ f.d=await teaUpload(f.d); list[i]=Media.fileValue(f); }
-        catch(e){ mediaFail(errors, `файл «${f.n||'без имени'}» (${owner})`, e); }
+        catch(e){ mediaFail(errors, `файл «${f.n||'без имени'}» (${owner})`, e, m.id); }
       }
     } else if(isLocalMedia(v)){
       try{ list[i]=await teaUpload(v); }
-      catch(e){ mediaFail(errors, `фото ${i+1} (${owner})`, e); }
+      catch(e){ mediaFail(errors, `фото ${i+1} (${owner})`, e, m.id); }
     }
   }
   if(list.length){ m.image=list[0]; if(Array.isArray(m.images)) m.images=list; }
   return m;
 }
+/* Строка уходит в облако только с ссылками на Storage: локальная idb:-ссылка
+   на другом устройстве нечитаема, и фото «пропадает» навсегда. Если вложение
+   не поднялось, строку придерживаем и просим очередь повторить попытку. */
+const MEDIA_PENDING = {ok:false, mediaPending:true, transient:true};
+function mediaFailed(errors, ownerId){
+  return errors.some(e => !ownerId || !e.id || e.id === ownerId);
+}
 const _dbInsertMsgsStorage=dbInsertMsgs;
 dbInsertMsgs=async function(arr){
   const errors=[];
-  for(const m of arr) await teaMsgRow(m, errors);
-  const r=await _dbInsertMsgsStorage(arr);
+  const ready=[];
+  for(const m of arr){
+    const before=errors.length;
+    await teaMsgRow(m, errors);
+    if(errors.length===before) ready.push(m);
+  }
+  let r={ok:true};
+  if(ready.length) r=await _dbInsertMsgsStorage(ready);
   showMediaErrors(errors, 'Не удалось загрузить вложения');
+  if(errors.length){
+    const queued = !flushBusy && queueRetry('dbInsertMsgs', [arr]);
+    if(queued) scheduleFlush(30000);
+    return Object.assign({}, r, MEDIA_PENDING, {queued});
+  }
   return r;
 };
 const _dbUpdateMsgStorage=dbUpdateMsg;
 dbUpdateMsg=async function(m){
   const errors=[];
   await teaMsgRow(m, errors);
-  const r=await _dbUpdateMsgStorage(m);
   showMediaErrors(errors, 'Не удалось загрузить вложения');
-  return r;
+  if(mediaFailed(errors, m && m.id)){
+    const queued = !flushBusy && queueRetry('dbUpdateMsg', [m]);
+    if(queued) scheduleFlush(30000);
+    return Object.assign({}, MEDIA_PENDING, {queued});
+  }
+  return await _dbUpdateMsgStorage(m);
 };
 const _dbInsertTopicStorage=dbInsertTopic;
 dbInsertTopic=async function(t){
   const errors=[];
   await teaTopicRow(t, errors);
-  const r=await _dbInsertTopicStorage(t);
   showMediaErrors(errors, 'Не удалось загрузить обложку');
-  return r;
+  if(mediaFailed(errors, t && t.id)){
+    const queued = !flushBusy && queueRetry('dbInsertTopic', [t]);
+    if(queued) scheduleFlush(30000);
+    return Object.assign({}, MEDIA_PENDING, {queued});
+  }
+  return await _dbInsertTopicStorage(t);
 };
 const _dbUpdateTopicStorage=dbUpdateTopic;
 dbUpdateTopic=async function(t){
   const errors=[];
   await teaTopicRow(t, errors);
-  const r=await _dbUpdateTopicStorage(t);
   showMediaErrors(errors, 'Не удалось загрузить обложку');
-  return r;
+  if(mediaFailed(errors, t && t.id)){
+    const queued = !flushBusy && queueRetry('dbUpdateTopic', [t]);
+    if(queued) scheduleFlush(30000);
+    return Object.assign({}, MEDIA_PENDING, {queued});
+  }
+  return await _dbUpdateTopicStorage(t);
 };
 const _dbUpsertTopicsStorage=dbUpsertTopics;
 dbUpsertTopics=async function(arr){
   const errors=[];
   for(const t of arr) await teaTopicRow(t, errors);
-  const r=await _dbUpsertTopicsStorage(arr);
   showMediaErrors(errors, 'Не удалось загрузить обложки');
-  return r;
+  if(errors.length){
+    const queued = !flushBusy && queueRetry('dbUpsertTopics', [arr]);
+    if(queued) scheduleFlush(30000);
+    return Object.assign({}, MEDIA_PENDING, {queued});
+  }
+  return await _dbUpsertTopicsStorage(arr);
 };
 const _sendMessageStorage=sendMessage;
 sendMessage=async function(){
@@ -2228,13 +2407,13 @@ async function teaTopicRow(t, errors){
   const owner = `тема «${t.title||'без названия'}»`;
   if(isLocalMedia(t.cover)){
     try{ t.cover = await teaUpload(t.cover); }
-    catch(e){ mediaFail(errors, `обложка (${owner})`, e); }
+    catch(e){ mediaFail(errors, `обложка (${owner})`, e, t.id); }
   }
   if(Array.isArray(t.notes)){
     for(const n of t.notes){
       if(isLocalMedia(n.image)){
         try{ n.image = await teaUpload(n.image); }
-        catch(e){ mediaFail(errors, `фото заметки (${owner})`, e); }
+        catch(e){ mediaFail(errors, `фото заметки (${owner})`, e, t.id); }
       }
     }
   }
