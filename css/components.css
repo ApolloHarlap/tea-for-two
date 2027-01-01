@@ -431,9 +431,13 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 /* баннер обновления всегда выше обычных тостов и не перекрывается ими */
 #toasts .toast.upd{order:-1;position:relative;z-index:160;box-shadow:0 12px 30px rgba(0,0,0,.3)}
 /* приклеенная шапка темы: класс, а не инлайн-стили — полотно чистит position */
-.thread-top.is-bar-pinned{position:fixed!important;top:var(--pin-top,64px)!important;left:0!important;right:0!important;width:100%!important;margin:0!important;z-index:80!important;display:flex!important;opacity:1!important;visibility:visible!important;transform:none!important}
-/* распорка вместо шапки темы, пока та приклеена (fixed) на телефоне */
+.thread-top.is-bar-pinned{position:fixed!important;top:var(--pin-top,64px)!important;left:var(--pin-left,0)!important;
+  right:auto!important;width:var(--pin-width,100%)!important;margin:0!important;z-index:55!important;display:flex!important;
+  opacity:1!important;visibility:visible!important;transform:none!important;box-shadow:0 8px 22px rgba(80,40,20,.08)}
+/* распорка вместо шапки темы, пока та приклеена (fixed) */
 .thread-top-spacer{display:block;flex:none;width:100%}
+/* на телефоне шапка тянется во всю ширину, как шапка приложения */
+@media (max-width:760px){.thread-top.is-bar-pinned{left:0!important;right:0!important;width:100%!important}}
 .toast svg{flex:none;color:var(--amber)}
 .toast .t-act{margin-left:auto;flex:none;background:rgba(255,255,255,.16);border-radius:9px;padding:5px 12px;font-weight:800;font-size:13px;color:inherit;transition:.15s}
 [data-theme="night"] .toast .t-act{background:var(--caramel-soft);color:var(--caramel2)}

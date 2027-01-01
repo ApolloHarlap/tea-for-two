@@ -64,3 +64,18 @@
 - Полотно на телефоне: `.reader-wrap` — `minmax(0,1fr)` (иначе длинная ссылка без пробелов
   растягивает колонку до максимума и текст уезжает за край), `.reader p{overflow-wrap:anywhere}`,
   кнопки глав висят в правом поле (`right:-34px` + запасной `padding-right`).
+- Шапка темы приклеена одинаково на телефоне и на компьютере: класс `.thread-top.is-bar-pinned`
+  (`position:fixed`), геометрия из CSS-переменных `--pin-left/--pin-width/--pin-top`, место в потоке
+  держит `.thread-top-spacer`. Left/width берутся у распорки, поэтому на десктопе шапка остаётся в
+  колонке контента, а на телефоне растягивается на всю ширину. `position:sticky` тут не работает:
+  у `#main` стоит `overflow-x:clip`.
+- Разделы настроек (`renderDrawer`) сопоставляются по индексу: `secIds=['pair','look','notify','cloud',
+  'updates','nightly','data']` и `DRAWER_SECTION_DEFAULTS`. Новый раздел добавляется в оба списка на
+  то же место, иначе сдвигаются ключи свёрнутости и статус-бейджи облака.
+- Уведомления о новых сообщениях — только Telegram-бот: Supabase Database Webhook (INSERT в
+  `public.messages`, заголовок `x-webhook-secret`) → Cloudflare Worker (`worker/tg-notify.js`) →
+  Telegram Bot API. Текст сообщения наружу не уходит, только тип (сообщение / фото / заметка
+  `reactions.__aside`). Склейка — Cache API, окно 45 с. В браузере web-push удалён: он требовал
+  edge-функцию `push-notify` и таблицу `push_subs`, которых в проекте нет. Секреты бота живут только
+  в Secrets воркера, в репозитории их нет; ссылка на бота для карточки в настройках — `prefs.tgBot`
+  (или константа `TG_BOT` в `js/01-core.js`).
