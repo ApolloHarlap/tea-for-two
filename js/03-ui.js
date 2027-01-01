@@ -43,7 +43,7 @@ function toast(text, opts={}){
   }
   const dur = opts.dur === 0 ? 0 : (opts.dur || 4200);
   const el = document.createElement('div');
-  el.className = 'toast' + (opts.sticky ? ' sticky' : '');
+  el.className = 'toast' + (opts.sticky ? ' sticky' : '') + (opts.cls ? ' ' + opts.cls : '');
   el.innerHTML = icon(opts.icon||'spark',18) + `<span>${esc(text)}</span>` +
     (opts.action ? `<button class="t-act">${esc(opts.action.label)}</button>` : '') +
     (dur ? `<i class="t-bar" style="animation-duration:${dur}ms"></i>` : '');
@@ -209,10 +209,25 @@ function renderGallery(){
   countUp($('#stat-chars'), totalChars);
 }
 function countUp(el, to){
+  if(!el) return;
+  to = Math.max(0, Math.round(Number(to) || 0));
+  if(el._cuRaf){ cancelAnimationFrame(el._cuRaf); el._cuRaf = 0; }
+  if(el._cuTo === to && el._cuVal === to) return;
+  const from = Math.max(0, Number(el._cuVal) || 0);
+  el._cuTo = to;
+  if(from === to){ el.textContent = fmt(to); el._cuVal = to; return; }
   const t0 = performance.now(), dur = 700;
-  const step = t => { const p = Math.min(1,(t-t0)/dur), e = 1-Math.pow(1-p,3);
-    el.textContent = fmt(Math.round(to*e)); if(p<1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
+  const step = t => {
+    /* rAF отдаёт метку начала кадра — она бывает раньше t0, и без нижней
+       границы прогресс уходил в минус, а счётчик на кадр показывал «-14». */
+    const p = Math.min(1, Math.max(0, (t - t0) / dur));
+    const e = 1 - Math.pow(1 - p, 3);
+    const v = Math.round(from + (to - from) * e);
+    el.textContent = fmt(Math.max(0, v)); el._cuVal = Math.max(0, v);
+    if(p < 1) el._cuRaf = requestAnimationFrame(step);
+    else { el._cuRaf = 0; el._cuVal = to; el.textContent = fmt(to); }
+  };
+  el._cuRaf = requestAnimationFrame(step);
 }
 function renderGrid(){
   const grid = $('#topic-grid'); if(!grid) return;
@@ -293,14 +308,23 @@ function scrollElInstant(el, block){
   el.scrollIntoView({block:block||'start',behavior:'auto'});
   html.style.scrollBehavior=prev;
 }
+/* Верхняя кромка, под которой не должно прятаться сообщение: высота шапки
+   плюс приклеенная шапка темы (на телефоне она fixed и лежит поверх контента). */
+function threadTopInset(){
+  const base = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh'))||0;
+  const bar = document.querySelector('.thread-top');
+  if(!bar) return base;
+  const cs = getComputedStyle(bar);
+  if(cs.position!=='fixed' && cs.position!=='sticky') return base;
+  return base + Math.max(0, Math.round(bar.getBoundingClientRect().height));
+}
 function scrollThreadToEntry(entry){
   if(!entry || entry.cancelled || ui.view!=='thread' || ui.topicId!==entry.topicId) return;
   if(entry.mode==='top'){ scrollPageInstant(0); return; }
   if(entry.mode==='unread' && entry.msgId){
     const el = document.querySelector((ui.reader?'.rp[data-id="':'.msg[data-id="')+entry.msgId+'"]');
     if(el){
-      const hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh'))||0;
-      scrollPageInstant(Math.max(0,window.scrollY+el.getBoundingClientRect().top-hh-28));
+      scrollPageInstant(Math.max(0,window.scrollY+el.getBoundingClientRect().top-threadTopInset()-28));
       return;
     }
   }
@@ -314,15 +338,43 @@ function scrollThreadToEntry(entry){
 function pinThreadEntry(entry){
   if(!entry || entry.cancelled) return;
   const pin = ()=>{ if(!entry.cancelled) scrollThreadToEntry(entry); };
-  requestAnimationFrame(()=>{ pin(); requestAnimationFrame(pin); });
+  /* Картинки и шрифты приезжают уже после отрисовки и меняют высоту над
+     сообщением: один «пин» промахивается. Держим якорь, пока его позиция в
+     документе не совпадёт шесть кадров подряд. */
+  const anchorKey = ()=>{
+    if(entry.mode!=='unread' || !entry.msgId) return null;
+    const el = document.querySelector((ui.reader?'.rp[data-id="':'.msg[data-id="')+entry.msgId+'"]');
+    return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
+  };
+  let running = false, lastKey = null, stable = 0, frames = 0;
+  const startedAt = performance.now();
+  const tick = ()=>{
+    if(entry.cancelled){ running = false; return; }
+    pin();
+    const k = anchorKey();
+    if(k != null){ stable = (k === lastKey) ? stable + 1 : 0; lastKey = k; }
+    else stable = 0;
+    frames++;
+    if(stable < 6 && frames < 120) requestAnimationFrame(tick);
+    else running = false;
+  };
+  /* Догоняем вёрстку не дольше четырёх секунд: потом любой внешний скролл
+     (кнопка, переход, отладка) не должен отменяться нашим пином. */
+  const kick = ()=>{
+    if(running || entry.cancelled || performance.now() - startedAt > 4000) return;
+    running = true; stable = 0; lastKey = null;
+    requestAnimationFrame(tick);
+  };
+  kick();
   const host = document.querySelector(ui.reader?'#reader':'#msg-list');
   let ro = null;
   if(host && typeof ResizeObserver==='function'){
-    ro = new ResizeObserver(pin); ro.observe(host);
+    ro = new ResizeObserver(kick); ro.observe(host);
   }
   document.querySelectorAll(ui.reader?'#reader img':'#msg-list img').forEach(im=>{
-    if(!im.complete) im.addEventListener('load',pin,{once:true});
+    if(!im.complete) im.addEventListener('load',kick,{once:true});
   });
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(kick);
   const cancel = ()=>cancelThreadEntry();
   window.addEventListener('wheel',cancel,{passive:true});
   window.addEventListener('touchmove',cancel,{passive:true});
@@ -370,7 +422,8 @@ function goGallery(){
   if(window.teaSyncRoute) window.teaSyncRoute({tea:'gallery'}, location.pathname+location.search);
   else if(!(history.state&&history.state.tea==='gallery')) history.pushState({tea:'gallery'},'',location.pathname+location.search);
   renderGallery(); renderFooter();
-  requestAnimationFrame(()=>window.scrollTo(0, ui.galleryScroll||0));
+  /* мгновенно: со smooth-поведением галерея «доезжала» до места на глазах */
+  requestAnimationFrame(()=>scrollPageInstant(ui.galleryScroll||0));
 }
 function renderThread(scrollBottom=false){
   const t = topicById(ui.topicId);

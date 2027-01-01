@@ -94,15 +94,24 @@ let cloudDown = false;
 let cloudProbeErrors = 0;
 
 function persist(){
-  let migratedPublic = 0;
+  let migrated = null;
   if(window.Media && state){
     if(cloud.client && cloud.userEmail && !cloud.needsLogin && typeof Media.migratePublicState === 'function')
-      migratedPublic = Media.migratePublicState(state);
+      migrated = Media.migratePublicState(state);
     Media.sanitizeState(state);
   }
   const ok = LS.set(K.data, {v:1, profiles:state.profiles, settings:state.settings, topics:state.topics, messages:state.messages});
-  if(migratedPublic && typeof toast === 'function')
-    toast(`Старые публичные ссылки переведены в приватные: ${migratedPublic}`, {icon:'cloud',dur:7000});
+  if(migrated && migrated.count){
+    /* Тост — только один раз на устройство: дальше миграция идёт молча. */
+    if(!prefs.publicMigratedAt){
+      prefs.publicMigratedAt = Date.now();
+      LS.set(K.prefs, prefs);
+      if(typeof toast === 'function')
+        toast(`Старые публичные ссылки переведены в приватные: ${migrated.count}`, {icon:'cloud',dur:6000});
+    }
+    if(typeof dbUpdateMsg === 'function') migrated.messages.forEach(m => dbUpdateMsg(m));
+    if(typeof dbUpdateTopic === 'function') migrated.topics.forEach(t => dbUpdateTopic(t));
+  }
   if(!ok){
     ui.quotaWarned = true;
     if(window.StorageGuard) StorageGuard.fail('localStorage');
