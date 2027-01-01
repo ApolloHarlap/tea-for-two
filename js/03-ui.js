@@ -857,11 +857,27 @@ async function attachFiles(files){
   }
   if(skipped) toast(`Не добавлено: ${skipped}${ui.attachs.length>=MAX_ATTACH?` · лимит ${MAX_ATTACH} фото`:''}`, {icon:'warning'});
 }
+/* WebP на том же качестве легче JPEG примерно на треть, а прозрачность держит
+   без раздутого PNG. Проверяем реальный кодер: старые Safari молча отдают PNG. */
+const WEBP_OK = (()=>{
+  try{ return document.createElement('canvas').toDataURL('image/webp').indexOf('data:image/webp') === 0; }
+  catch(e){ return false; }
+})();
 function fileToDataURL(file, max=1400, q=.85){
   return new Promise((res, rej)=>{
+    /* GIF не пережимаем: canvas убьёт анимацию. */
+    if(/^image\/gif$/i.test(String(file.type||''))){
+      const rd = new FileReader();
+      rd.onload = ()=>res(String(rd.result||''));
+      rd.onerror = ()=>rej(new Error('bad image'));
+      rd.readAsDataURL(file);
+      return;
+    }
     const img = new Image();
     const u = URL.createObjectURL(file);
-    const keepAlpha = /^image\/png$/i.test(String(file.type||''));
+    const hasAlpha = /^image\/(png|webp|gif|avif)$/i.test(String(file.type||''));
+    const mime = WEBP_OK ? 'image/webp' : (hasAlpha ? 'image/png' : 'image/jpeg');
+    const keepAlpha = hasAlpha && mime !== 'image/jpeg';
     img.onload = ()=>{
       let side = max, quality = q;
       const draw = ()=>{
@@ -872,15 +888,15 @@ function fileToDataURL(file, max=1400, q=.85){
         if(keepAlpha) cx.clearRect(0,0,cv.width,cv.height);
         else { cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height); }
         cx.drawImage(img,0,0,cv.width,cv.height);
-        return cv.toDataURL(keepAlpha?'image/png':'image/jpeg', quality);
+        return cv.toDataURL(mime, quality);
       };
       let out = draw();
-      const target = cloud.client ? 180000 : 300000;
+      /* Цель в символах data-URL: WebP той же чёткости занимает меньше, поэтому планка ниже. */
+      const target = cloud.client ? (WEBP_OK ? 120000 : 180000) : 300000;
       let guard = 0;
       while(out.length > target && guard < 8){
         guard++;
-        if(keepAlpha) side = Math.round(side*0.8);
-        else if(quality > 0.5) quality -= 0.12;
+        if(!keepAlpha && quality > 0.5) quality -= 0.12;
         else side = Math.round(side*0.8);
         out = draw();
       }
@@ -1875,6 +1891,7 @@ function renderDrawer(){
       </div>
       <div class="d-section"><h4>${icon('cloud',15)} Облако</h4>
         ${typeof cloudStatusHTML==='function'?cloudStatusHTML():''}
+        ${typeof cloudUsageHTML==='function'?cloudUsageHTML():''}
         ${cloud.client && cloud.needsLogin ? `
           <div class="d-note warn" style="margin-bottom:10px">Облако настроено, но вход не выполнен — записи пока только в этом браузере.</div>
           <button class="btn btn-primary" id="sync-login" style="width:100%">${icon('lock',16)} Войти в облако</button>
@@ -1925,6 +1942,7 @@ function renderDrawer(){
       <div class="d-section"><h4>${icon('download',15)} Экспорт</h4>
         <div style="font-size:13px;font-weight:700;color:var(--ink2)">Занято в браузере: ${(size/1024).toFixed(0)} КБ из ~5 МБ</div>
         <div class="usage"><i style="width:${pct}%"></i></div>
+        ${typeof localGuardHTML==='function'?localGuardHTML():''}
         <div style="display:grid;gap:8px;margin-top:12px">
           <button class="btn btn-primary" id="full-backup">${icon('download',16)} Полный бэкап с фото (.json)</button>
           <button class="btn btn-soft" id="exp-all">${icon('download',16)} Быстрый экспорт (.json)</button>
@@ -1985,6 +2003,9 @@ function renderDrawer(){
   }));
   d.querySelectorAll('[data-th]').forEach(b=>b.addEventListener('click', ()=>{ setTheme(b.dataset.th); renderDrawer(); }));
   $('#sound-sw').addEventListener('click', ()=>{ toggleSound(); renderDrawer(); });
+  const usageBtn = $('#cloud-usage-refresh');
+  if(usageBtn) usageBtn.addEventListener('click', ()=>refreshCloudUsage(true));
+  if(cloud.client && !cloud.needsLogin && typeof refreshCloudUsage==='function') refreshCloudUsage(false);
   const on = $('#sync-on');
   if(on) on.addEventListener('click', ()=>{
     const cfg = cloudCfgFromObject({url:$('#sb-url').value, key:$('#sb-key').value});

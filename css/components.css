@@ -351,6 +351,21 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .steps li{counter-increment:s;display:flex;gap:10px;font-size:13.5px;font-weight:600;color:var(--ink2);line-height:1.45}
 .steps li::before{content:counter(s);flex:none;width:22px;height:22px;border-radius:50%;background:var(--grad-primary);color:#fff;
   font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+/* индикатор облачной квоты и защита локальной памяти */
+.cloud-usage{border:1.5px solid var(--line);border-radius:14px;background:var(--surface2);padding:11px 13px;margin-bottom:12px}
+.cloud-usage .cu-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.cloud-usage .cu-head b{font-size:16px;color:var(--ink);letter-spacing:.2px}
+.cloud-usage .cu-head span{font-size:12.5px;color:var(--ink2);font-weight:700}
+.cloud-usage .cu-note{font-size:12px;color:var(--ink3);font-weight:600;line-height:1.45;margin-bottom:8px}
+.cloud-usage.warn{border-color:var(--amber);background:var(--amber-soft)}
+.cloud-usage.danger{border-color:var(--rose);background:var(--rose-soft)}
+.cloud-usage.warn .usage i{background:linear-gradient(90deg,var(--amber),var(--rose))}
+.cloud-usage.danger .usage i{background:var(--rose)}
+.local-guard{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0 2px}
+.local-guard span{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700}
+.lg-ok{color:var(--green-ink)}
+.lg-warn{color:var(--amber-ink)}
+.lg-off{color:var(--ink3)}
 .usage{height:9px;border-radius:6px;background:var(--bg2);overflow:hidden;margin:8px 0 4px}
 .usage i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--amber),var(--rose));border-radius:6px;transition:width .4s}
 .sync-status{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:10px 13px;border-radius:12px;margin-bottom:12px;border:1.5px solid var(--amber);background:var(--amber-soft);color:var(--amber-ink)}
