@@ -11,6 +11,52 @@ if(!prefs.authorByTopic) prefs.authorByTopic={};
 if(!prefs.sort) prefs.sort='manual';
 if(!prefs.readPos) prefs.readPos={};
 if(!prefs.drawerSections) prefs.drawerSections={};
+
+/* ---------- надгробия ----------
+   Удаление офлайн доезжает до облака не сразу, а poll/realtime всё это время
+   возвращают ещё живую строку — без метки удалённое сообщение воскресает.
+   Метка живёт неделю: этого хватает, чтобы отсечь запоздавшие ответы. */
+const TOMB_TTL = 7*86400000, TOMB_MAX = 3000;
+function tombMaps(){
+  if(!prefs.tomb || typeof prefs.tomb!=='object') prefs.tomb={m:{}, t:{}};
+  if(!prefs.tomb.m || typeof prefs.tomb.m!=='object') prefs.tomb.m={};
+  if(!prefs.tomb.t || typeof prefs.tomb.t!=='object') prefs.tomb.t={};
+  return prefs.tomb;
+}
+const tombKind = kind => (kind==='topic'||kind==='topics') ? 't' : 'm';
+function pruneTombs(){
+  const all = tombMaps(), cut = Date.now()-TOMB_TTL;
+  Object.keys(all).forEach(k=>{
+    const map = all[k];
+    Object.keys(map).forEach(id=>{ if(!(Number(map[id])>cut)) delete map[id]; });
+    const ids = Object.keys(map);
+    if(ids.length > TOMB_MAX) ids.sort((a,b)=>map[a]-map[b]).slice(0, ids.length-TOMB_MAX).forEach(id=>delete map[id]);
+  });
+}
+function tombAdd(kind, ids){
+  const map = tombMaps()[tombKind(kind)], now = Date.now();
+  (Array.isArray(ids)?ids:[ids]).forEach(id=>{ if(id) map[id]=now; });
+  pruneTombs();
+  if(!LS.set(K.prefs, prefs)) ui.quotaWarned = true;
+}
+function isTomb(kind, id){
+  if(!id) return false;
+  return Number(tombMaps()[tombKind(kind)][id]) > 0;
+}
+/* Осознанно вернули строку (undo удаления, импорт, пересоздание) — метку снимаем,
+   иначе правки этой строки с другого устройства будут отфильтрованы неделю. */
+function tombClear(kind, ids){
+  const map = tombMaps()[tombKind(kind)];
+  let changed = false;
+  (Array.isArray(ids)?ids:[ids]).forEach(id=>{ if(id && map[id]){ delete map[id]; changed = true; } });
+  if(changed) LS.set(K.prefs, prefs);
+  return changed;
+}
+function tombIds(kind){
+  pruneTombs();
+  return Object.keys(tombMaps()[tombKind(kind)]);
+}
+
 let draftTimer = 0, pendingDraft = null;
 function commitDraft(){
   if(!pendingDraft) return;

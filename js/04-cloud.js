@@ -28,28 +28,52 @@ const fromMsg = r => {
   const images = extra.length ? (r.image ? [r.image, ...extra] : extra.slice()).filter(Boolean) : null;
   return {id:r.id, topicId:r.topic_id, author:r.author, body:r.body||'', image:(images&&images[0])||r.image||'', ...(images?{images}:{}), ts:Number(r.ts), editedAt:r.edited_at?Number(r.edited_at):null, reactions, replyTo:r.reply_to||null};
 };
+let cloudErrShown = {msg:'', at:0};
 function cloudErr(error, ctx=''){
   if(!error) return;
   console.warn('supabase:', error);
   let msg = 'Облако не ответило — изменения пока только локально.';
   if(String(error.message||'').includes('relation') || error.code==='42P01') msg = 'Таблицы не найдены — выполните SQL-скрипт в настройках синхронизации.';
   else if(String(error.message||'').includes('JWT') || error.code==='PGRST301') msg = 'Ключ не принят — проверьте anon public key.';
+  const now = Date.now();
+  if(cloudErrShown.msg === msg && now - cloudErrShown.at < 30000) return;
+  cloudErrShown = {msg, at: now};
   toast(msg,{icon:'cloud', dur:6000}); play('error');
 }
-function dbInsertTopic(t){ if(!t || t.local || t.bot) return; if(cloud.client) cloud.client.from('topics').insert(rowTopic(t)).then(({error})=>cloudErr(error)); }
-function dbUpdateTopic(t){ if(!t || t.local || t.bot) return; if(cloud.client) cloud.client.from('topics').upsert(rowTopic(t)).then(({error})=>cloudErr(error)); }
-function dbUpsertTopics(arr){ arr=(arr||[]).filter(t=>t && !t.local && !t.bot); if(cloud.client && arr.length) cloud.client.from('topics').upsert(arr.map(rowTopic)).then(({error})=>cloudErr(error)); }
-function dbDeleteTopic(id){ if(isLocalTopic(id)) return; if(cloud.client) cloud.client.from('topics').delete().eq('id',id).then(({error})=>cloudErr(error)); }
+/* Ошибку делим на два сорта: сетевую (повторить) и смысловую (повторять бесполезно). */
+const TRANSIENT_CODES = new Set(['', 'PGRST301', 'PGRST000', '57014', '429', '500', '502', '503', '504']);
+function isTransientError(error){
+  if(!error) return false;
+  const code = String(error.code||'');
+  if(TRANSIENT_CODES.has(code)) return true;
+  return /fetch|network|timeout|timed out|abort|failed to/i.test(String(error.message||''));
+}
+function opResult(error){
+  if(!error) return {ok:true};
+  cloudErr(error);
+  return {ok:false, error:{message:String(error.message||error), code:String(error.code||'')}, transient:isTransientError(error)};
+}
+const cloudOffline = () => Promise.resolve({ok:false, offline:true, transient:true});
+function dbInsertTopic(t){ if(!t || t.local || t.bot) return Promise.resolve({ok:true, skipped:true}); if(!cloud.client) return cloudOffline(); return cloud.client.from('topics').insert(rowTopic(t)).then(({error})=>opResult(error)); }
+function dbUpdateTopic(t){ if(!t || t.local || t.bot) return Promise.resolve({ok:true, skipped:true}); if(!cloud.client) return cloudOffline(); return cloud.client.from('topics').upsert(rowTopic(t)).then(({error})=>opResult(error)); }
+function dbUpsertTopics(arr){ arr=(arr||[]).filter(t=>t && !t.local && !t.bot); if(!arr.length) return Promise.resolve({ok:true}); if(!cloud.client) return cloudOffline(); return cloud.client.from('topics').upsert(arr.map(rowTopic)).then(({error})=>opResult(error)); }
+function dbDeleteTopic(id){ if(isLocalTopic(id)) return Promise.resolve({ok:true, skipped:true}); if(!cloud.client) return cloudOffline(); return cloud.client.from('topics').delete().eq('id',id).then(({error})=>opResult(error)); }
 function dbInsertMsgs(arr){
   arr=(arr||[]).filter(m=>m && !isLocalTopic(m.topicId));
-  if(!cloud.client || !arr.length) return;
-  for(let i=0;i<arr.length;i+=100)
-    cloud.client.from('messages').upsert(arr.slice(i,i+100).map(rowMsg)).then(({error})=>cloudErr(error));
+  if(!arr.length) return Promise.resolve({ok:true});
+  if(!cloud.client) return cloudOffline();
+  let chain = Promise.resolve({ok:true});
+  for(let i=0;i<arr.length;i+=100){
+    const chunk = arr.slice(i,i+100).map(rowMsg);
+    chain = chain.then(prev => prev.ok === false ? prev : cloud.client.from('messages').upsert(chunk).then(({error})=>opResult(error)));
+  }
+  return chain;
 }
-function dbUpdateMsg(m){ if(!m || isLocalTopic(m.topicId)) return; if(cloud.client) cloud.client.from('messages').upsert(rowMsg(m)).then(({error})=>cloudErr(error)); }
-function dbDeleteMsgs(ids){ if(cloud.client && ids.length) cloud.client.from('messages').delete().in('id',ids).then(({error})=>cloudErr(error)); }
+function dbUpdateMsg(m){ if(!m || isLocalTopic(m.topicId)) return Promise.resolve({ok:true, skipped:true}); if(!cloud.client) return cloudOffline(); return cloud.client.from('messages').upsert(rowMsg(m)).then(({error})=>opResult(error)); }
+function dbDeleteMsgs(ids){ if(!ids || !ids.length) return Promise.resolve({ok:true}); if(!cloud.client) return cloudOffline(); return cloud.client.from('messages').delete().in('id',ids).then(({error})=>opResult(error)); }
 function dbUpsertProfiles(){
-  if(cloud.client) cloud.client.from('profiles').upsert(['a','b'].map(k=>({id:k,...state.profiles[k]}))).then(({error})=>cloudErr(error));
+  if(!cloud.client) return cloudOffline();
+  return cloud.client.from('profiles').upsert(['a','b'].map(k=>({id:k,...state.profiles[k]}))).then(({error})=>opResult(error));
 }
 async function connectCloud(url, key, silent=false){
   if(ui.connecting) return;
@@ -103,7 +127,8 @@ async function cloudProceed(silent=false){
   if(typeof markCloudCheck==='function') markCloudCheck(true);
   const [rt,rm,rp]=await Promise.all([client.from('topics').select('*').order('sort'),client.from('messages').select('*').order('ts'),client.from('profiles').select('*')]);
   if(rt.error)throw rt.error; if(rm.error)throw rm.error;
-  const cTopics=(rt.data||[]).map(fromTopic).filter(t=>t.id!==WORK_ID), cMsgs=(rm.data||[]).map(fromMsg).filter(m=>m.topicId!==WORK_ID);
+  const cTopics=(rt.data||[]).map(fromTopic).filter(t=>t.id!==WORK_ID && !isTomb('topic',t.id));
+  const cMsgs=(rm.data||[]).map(fromMsg).filter(m=>m.topicId!==WORK_ID && !isTomb('msg',m.id) && !isTomb('topic',m.topicId));
   const localVibe=new Map(state.messages.filter(m=>m.vibe!==undefined).map(m=>[m.id,m.vibe]));
   const localImages=new Map(state.messages.filter(m=>Array.isArray(m.images)&&m.images.length).map(m=>[m.id,m.images]));
   cMsgs.forEach(m=>{
@@ -119,6 +144,7 @@ async function cloudProceed(silent=false){
   state.topics=[...tMap.values()].sort((a,b)=>(a.sort??0)-(b.sort??0)); state.messages=[...mMap.values()];
   if(rp.data&&rp.data.length)rp.data.forEach(r=>{ if(r.id==='bot') return; state.profiles[r.id]={name:r.name,emoji:r.emoji||'🍵',color:r.color||'rose'}; }); else dbUpsertProfiles();
   if(pushT.length)dbUpsertTopics(pushT); if(pushM.length)dbInsertMsgs(pushM);
+  if(typeof flushTombstones==='function') flushTombstones();
   subscribeCloud(); persist();
   renderHeader();renderFooter();
   if(ui.view==='thread'&&topicById(ui.topicId))renderThread(); else goGallery();
@@ -189,12 +215,13 @@ function pollTick(){
   ]).then(([rm,rt,rp])=>{
     if(rm.error||rt.error) return;
     (rm.data||[]).forEach(r=>{
-      const m=fromMsg(r); if(isLocalTopic(m.topicId)) return; const ex=msgById(m.id);
+      const m=fromMsg(r); if(isLocalTopic(m.topicId)) return; if(isTomb('msg',m.id) || isTomb('topic',m.topicId)) return; const ex=msgById(m.id);
       if(ex) Object.assign(ex,m); else state.messages.push(m);
     });
     (rt.data||[]).forEach(r=>{
       if(r.id===WORK_ID) return;
       const t=fromTopic(r); const ex=topicById(t.id);
+      if(isTomb('topic',t.id)) return;
       if(ex && (ex.local||ex.bot)) return;
       if(ex) Object.assign(ex,t); else state.topics.push(t);
     });
@@ -212,6 +239,7 @@ function subscribeCloud(){
       if(ui.view==='thread') renderList(); return; }
     const m = fromMsg(p.new);
     if(isLocalTopic(m.topicId)) return;
+    if(isTomb('msg', m.id) || isTomb('topic', m.topicId)) return;
     const ex = msgById(m.id);
     if(ex){
       if(ui.editingId===m.id && m.author!==identity){
@@ -248,6 +276,7 @@ function subscribeCloud(){
       return; }
     const t = fromTopic(p.new);
     if(t.id===WORK_ID) return;
+    if(isTomb('topic', t.id)) return;
     const ex = topicById(t.id);
     if(ex && (ex.local||ex.bot)) return;
     if(ex) Object.assign(ex, t); else state.topics.push(t);
@@ -316,7 +345,7 @@ async function refreshFromCloud(){
   if(rt.error || rm.error){ cloudErr(rt.error||rm.error); return; }
   const isEmpty = v => v==null || (Array.isArray(v)&&!v.length) || (typeof v==='object'&&!Array.isArray(v)&&!Object.keys(v).length);
   const tMap=new Map(state.topics.map(t=>[t.id,t]));
-  (rt.data||[]).map(fromTopic).forEach(c=>{
+  (rt.data||[]).map(fromTopic).filter(c=>!isTomb('topic',c.id)).forEach(c=>{
     const l=tMap.get(c.id);
     if(!l){ tMap.set(c.id,c); return; }
     const merged=Object.assign({},l,c);
@@ -325,7 +354,7 @@ async function refreshFromCloud(){
     tMap.set(c.id,merged);
   });
   const mMap=new Map(state.messages.map(m=>[m.id,m]));
-  (rm.data||[]).map(fromMsg).forEach(c=>{
+  (rm.data||[]).map(fromMsg).filter(c=>!isTomb('msg',c.id) && !isTomb('topic',c.topicId)).forEach(c=>{
     const l=mMap.get(c.id);
     if(!l){ mMap.set(c.id,c); return; }
     const le=l.editedAt||l.ts, ce=c.editedAt||c.ts;
@@ -364,7 +393,7 @@ async function pushLocal(force){
     ['title','description','cover','status'].forEach(k=>{ if(c[k]) row[k]=c[k]; });
     if(changed) upT.push(row);
   });
-  const addM=state.messages.filter(m=>!cM.has(m.id) && !isLocalTopic(m.topicId));
+  const addM=state.messages.filter(m=>!cM.has(m.id) && !isLocalTopic(m.topicId) && !isTomb('msg',m.id));
   dbUpsertProfiles();
   if(upT.length) cloud.client.from('topics').upsert(upT).then(({error})=>cloudErr(error));
   if(addM.length) dbInsertMsgs(addM);
