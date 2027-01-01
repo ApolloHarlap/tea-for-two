@@ -483,6 +483,12 @@ document.addEventListener('keydown',e=>{
 
 function appBoot(){
   renderHeader(); decorateUnread(); renderOfflineBadge(); registerSW(); scheduleCleanupTimer();
+  /* Зеркало облачных фото: прогреваем индекс, чтобы скачанное отдавалось сразу;
+     persist() просим без модалок — если браузер откажет, просто покажем статус. */
+  if(window.Media){
+    if(Media.mirrorWarm) setTimeout(()=>{ try{ Media.mirrorWarm(); }catch(e){} }, 400);
+    if(Media.requestPersist) setTimeout(()=>{ Media.requestPersist().then(()=>{ const g=$('#local-guard'); if(g && typeof localGuardHTML==='function') g.outerHTML=localGuardHTML(); }).catch(()=>{}); }, 1500);
+  }
   /* Раньше очередь выгружалась только при живом realtime: в режиме опроса она висела. */
   setInterval(()=>{ if(cloud.client) flushOutbox(); renderOfflineBadge(); },20000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.view==='thread') markTopicRead(ui.topicId); });
@@ -1514,7 +1520,10 @@ function isLocalMedia(v){
   }
   return false;
 }
-function mediaErrorText(e){ return String((e && e.message) || e || 'неизвестная ошибка'); }
+function mediaErrorText(e){
+  if(e && e.cloudQuota) return 'в облаке закончилось место';
+  return String((e && e.message) || e || 'неизвестная ошибка');
+}
 function mediaFail(errors, label, error, ownerId){
   const item = {label:label, error:mediaErrorText(error), id: ownerId||''};
   if(Array.isArray(errors)) errors.push(item); else console.warn('media:', label, error);
@@ -1710,12 +1719,38 @@ cloudProceed=async function(){
   processMediaCleanup();
   return r;
 };
+/* Переполнение бесплатного бакета приходит как 403/413 с текстом про лимит.
+   Отличаем его от RLS: там «row-level security», тут «exceeded/quota». */
+function cloudQuotaError(err){
+  const msg=String((err && err.message)||err||'');
+  if(!/exceeded|quota|storage limit|payload too large|entity too large|too large/i.test(msg)) return false;
+  return Number(err && err.statusCode)===413 || Number(err && err.statusCode)===403 || /exceeded|quota/i.test(msg);
+}
+function quotaReached(){
+  const e=new Error('cloud-quota'); e.cloudQuota=true;
+  if(window.Media && Media.markFull) Media.markFull();
+  warnCloudFull();
+  return e;
+}
+let cloudFullAt=0;
+function warnCloudFull(){
+  if(Date.now()-cloudFullAt < 10*60000) return;
+  cloudFullAt=Date.now();
+  try{
+    toast('В облаке закончилось место: новые фото остаются на этом устройстве. Освободите место в старых темах — или сделайте бэкап.', {icon:'warning', dur:12000, action:{label:'Настройки', fn:()=>{ if(typeof openDrawer==='function') openDrawer(); }}});
+  }catch(e){}
+}
 async function teaUploadBlob(blob){
   if(!cloud.client) throw new Error('no-cloud');
+  if(window.Media && typeof Media.quotaLeft==='function'){
+    const left=Media.quotaLeft();
+    if(left!=null && blob.size>left) throw quotaReached();
+  }
   const ext=(String(blob.type||'').split('/')[1]||'jpg').replace('jpeg','jpg').replace(/[^a-z0-9]/gi,'')||'jpg';
   const path=uuid()+'.'+ext;
   const {error}=await cloud.client.storage.from(TEA_BUCKET).upload(path,blob,{contentType:blob.type||'application/octet-stream',cacheControl:'31536000',upsert:false});
-  if(error) throw error;
+  if(error){ if(cloudQuotaError(error)) throw quotaReached(); throw error; }
+  if(window.Media && Media.addUsage) Media.addUsage(blob.size);
   return 'sb:'+path;
 }
 async function teaUpload(value){
@@ -2244,6 +2279,66 @@ function cloudStatusHTML(){
     <div class="cloud-status-main"><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></div>
     ${s.canCheck?`<button class="btn btn-soft btn-sm cloud-check-btn" id="cloud-check" ${cloudCheckBusy?'disabled':''}>${icon('refresh',14)} ${cloudCheckBusy?'Проверяю…':'Проверить'}</button>`:''}
   </div>`;
+}
+/* ---------- сколько занято в облаке ---------- */
+const bytesHuman = b => {
+  const n = Number(b)||0;
+  if(n >= 1073741824) return (n/1073741824).toFixed(2).replace('.',',')+' ГБ';
+  if(n >= 1048576) return (n/1048576 < 10 ? (n/1048576).toFixed(1).replace('.',',') : Math.round(n/1048576))+' МБ';
+  if(n >= 1024) return Math.round(n/1024)+' КБ';
+  return n+' Б';
+};
+function cloudUsageHTML(){
+  if(!cloud.client || cloud.needsLogin) return '';
+  const limit = (window.Media && Media.FREE_CLOUD) || 1073741824;
+  const u = (window.Media && Media.usageInfo) ? Media.usageInfo() : null;
+  if(!u || !Number.isFinite(Number(u.bytes))){
+    return `<div class="cloud-usage" id="cloud-usage">
+      <div class="cu-head"><b>Место в облаке</b><span>ещё не считали</span></div>
+      <div class="d-note">Посчитаем по списку файлов в бакете — это несколько секунд.</div>
+      <button class="btn btn-soft btn-sm" id="cloud-usage-refresh">${icon('refresh',14)} Посчитать</button>
+    </div>`;
+  }
+  const bytes = Math.max(0, Number(u.bytes)||0);
+  const pct = Math.min(100, bytes/limit*100);
+  const tone = pct >= 95 ? 'danger' : pct >= 80 ? 'warn' : 'ok';
+  const approx = !!(u.approx || u.complete === false);
+  const when = u.at ? relTime(u.at) : 'неизвестно';
+  return `<div class="cloud-usage ${tone}" id="cloud-usage">
+    <div class="cu-head"><b>${bytesHuman(bytes)}</b><span>из ${bytesHuman(limit)}${approx?' ≈':''} · ${pct<10?pct.toFixed(1).replace('.',','):Math.round(pct)}%</span></div>
+    <div class="usage"><i style="width:${pct.toFixed(1)}%"></i></div>
+    <div class="cu-note">${u.count?`${u.count} файлов · `:''}${approx?'оценка по списку · ':''}обновлено ${esc(when)}${u.error?' · '+esc(String(u.error).slice(0,60)):''}</div>
+    <button class="btn btn-soft btn-sm" id="cloud-usage-refresh">${icon('refresh',14)} Пересчитать</button>
+    ${pct>=95?`<div class="d-note warn">Облако заполнено: новые фото останутся на устройстве, пока не освободите место (старые темы — в архив).</div>`:''}
+  </div>`;
+}
+let usageBusy = false;
+async function refreshCloudUsage(force){
+  if(usageBusy || !cloud.client || cloud.needsLogin) return;
+  if(!window.Media || typeof Media.usage !== 'function') return;
+  usageBusy = true;
+  const btn = $('#cloud-usage-refresh');
+  if(btn){ btn.disabled = true; btn.innerHTML = icon('refresh',14)+' Считаю…'; }
+  try{
+    await Media.usage({force: !!force});
+    const box = $('#cloud-usage');
+    if(box){
+      box.outerHTML = cloudUsageHTML();
+      const again = $('#cloud-usage-refresh');
+      if(again) again.addEventListener('click', ()=>refreshCloudUsage(true));
+    }
+  } finally { usageBusy = false; }
+}
+/* Локальная память: защита от автоочистки браузером + размер зеркала облачных фото. */
+function localGuardHTML(){
+  const p = (window.Media && Media.persistInfo) ? Media.persistInfo() : null;
+  const m = (window.Media && Media.mirrorStats) ? Media.mirrorStats() : null;
+  const parts = [];
+  if(p && p.ok) parts.push('<span class="lg-ok">'+icon('check',13)+' браузер не будет вычищать архив</span>');
+  else if(p) parts.push('<span class="lg-warn">'+icon('warning',13)+' браузер может очистить память — сделайте бэкап</span>');
+  else parts.push('<span class="lg-off">защита памяти ещё не запрашивалась</span>');
+  if(m && m.count) parts.push(`<span class="lg-off">зеркало облачных фото: ${m.count} шт · ${bytesHuman(m.bytes)}</span>`);
+  return `<div class="local-guard" id="local-guard">${parts.join('')}</div>`;
 }
 function renderCloudStatus(){
   const el=$('#cloud-status-card'); if(!el) return;

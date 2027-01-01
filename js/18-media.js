@@ -163,6 +163,220 @@
     }catch(e){ return ''; }
   }
 
+  /* ---------- счётчик облака ----------
+     Серверного агрегата в Supabase нет: storage.list() отдаёт по 100 объектов,
+     поэтому считаем пачками и держим результат в prefs, а в интерфейсе честно
+     помечаем приблизительность. Свои загрузки правим инкрементально, чтобы
+     не пересчитывать весь бакет после каждого фото. */
+  const FREE_CLOUD = 1024*1024*1024;
+  const CLOUD_WARN = 0.95;
+  const USAGE_TTL = 10*60000;
+  const USAGE_PAGE = 100, USAGE_MAX_PAGES = 120;
+
+  const usageCached = () => (typeof prefs !== 'undefined' && prefs && prefs.cloudUsage) || null;
+  function saveUsage(u){
+    if(typeof prefs === 'undefined' || !prefs) return;
+    prefs.cloudUsage = u;
+    try{ LS.set(K.prefs, prefs); }catch(e){}
+  }
+  async function measureUsage(){
+    if(typeof cloud === 'undefined' || !cloud || !cloud.client || cloud.needsLogin) return usageCached();
+    const out = {bytes:0, count:0, at:Date.now(), approx:false, complete:true, error:''};
+    try{
+      for(let page=0; page<USAGE_MAX_PAGES; page++){
+        const {data, error} = await cloud.client.storage.from(BUCKET)
+          .list('', {limit:USAGE_PAGE, offset: page*USAGE_PAGE, sortBy:{column:'name', order:'asc'}});
+        if(error) throw error;
+        const rows = Array.isArray(data) ? data : [];
+        rows.forEach(r=>{
+          out.count++;
+          const size = Number(r && r.metadata && r.metadata.size);
+          if(Number.isFinite(size) && size > 0) out.bytes += size;
+          else out.approx = true;            // старые объекты без метаданных
+        });
+        if(rows.length < USAGE_PAGE) break;
+        if(page === USAGE_MAX_PAGES-1){ out.complete = false; out.approx = true; }
+      }
+    }catch(e){ out.error = String((e && e.message) || e); out.approx = true; }
+    if(!out.error || out.count) saveUsage(out);
+    return out;
+  }
+  async function usage(opts={}){
+    const cached = usageCached();
+    const fresh = cached && !cached.error && (Date.now() - Number(cached.at||0) < USAGE_TTL);
+    if(!opts.force && fresh) return cached;
+    if(!opts.force && (typeof cloud === 'undefined' || !cloud || !cloud.client)) return cached;
+    return await measureUsage();
+  }
+  function addUsage(bytes){
+    const u = usageCached(); const n = Number(bytes)||0;
+    if(!u || n <= 0) return;
+    u.bytes = Number(u.bytes||0) + n;
+    u.count = Number(u.count||0) + 1;
+    saveUsage(u);
+  }
+  function subUsage(bytes){
+    const u = usageCached(); const n = Number(bytes)||0;
+    if(!u || n <= 0) return;
+    u.bytes = Math.max(0, Number(u.bytes||0) - n);
+    u.count = Math.max(0, Number(u.count||0) - 1);
+    saveUsage(u);
+  }
+  /* Сколько ещё влезет до 95% квоты. null — ещё ни разу не считали: тогда не мешаем. */
+  function quotaLeft(){
+    const u = usageCached();
+    if(!u || !Number.isFinite(Number(u.bytes))) return null;
+    return Math.max(0, FREE_CLOUD*CLOUD_WARN - Number(u.bytes));
+  }
+  function markFull(){
+    const u = usageCached() || {count:0, at:Date.now(), approx:true, complete:false, error:''};
+    u.bytes = FREE_CLOUD; u.full = true; u.approx = true;
+    saveUsage(u);
+  }
+
+  /* ---------- локальное зеркало облачных файлов ----------
+     Бакет приватный, поэтому каждая картинка на втором устройстве тянется
+     из Supabase заново. Скачанные байты кладём в IndexedDB под ключом sb|<path>
+     и дальше отдаём blob-URL с диска: без повторного трафика и без мигания. */
+  const MIRROR = 'sb|';
+  const MIRROR_IDX = 'idx|mirror';
+  const MIRROR_MAX = 1536*1024*1024;
+  let mirrorMap = null, mirrorSum = 0;
+
+  async function readJson(key){
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      let tx;
+      try{ tx = db.transaction(STORE, 'readonly'); }catch(e){ return rej(e); }
+      const q = tx.objectStore(STORE).get(key);
+      q.onsuccess = () => {
+        const rec = q.result;
+        if(!rec) return res(null);
+        try{ res(rec.json ? JSON.parse(rec.json) : null); }catch(e){ res(null); }
+      };
+      q.onerror = () => rej(q.error || new Error('media-read'));
+    });
+  }
+  async function writeJson(key, obj){
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      let tx;
+      try{ tx = db.transaction(STORE, 'readwrite'); }catch(e){ return rej(e); }
+      tx.objectStore(STORE).put({key, json: JSON.stringify(obj || {}), createdAt: Date.now()});
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error || new Error('media-write'));
+      tx.onabort = () => rej(tx.error || new Error('media-write'));
+    });
+  }
+  async function mirrorIndex(){
+    if(mirrorMap) return mirrorMap;
+    mirrorMap = {};
+    try{
+      const raw = await readJson(MIRROR_IDX);
+      if(raw && typeof raw === 'object') mirrorMap = raw;
+    }catch(e){}
+    mirrorSum = Object.keys(mirrorMap).reduce((s,p)=>s + Number((mirrorMap[p] && mirrorMap[p].size)||0), 0);
+    return mirrorMap;
+  }
+  function mirrorIndexFlush(){ if(mirrorMap) writeJson(MIRROR_IDX, mirrorMap).catch(()=>{}); }
+  async function mirrorHas(path){ await mirrorIndex(); return !!mirrorMap[path]; }
+  async function mirrorDrop(path){
+    await mirrorIndex();
+    if(mirrorMap[path]){
+      mirrorSum = Math.max(0, mirrorSum - Number((mirrorMap[path] && mirrorMap[path].size)||0));
+      delete mirrorMap[path];
+      mirrorIndexFlush();
+    }
+    try{ await deleteByKeys([MIRROR + path]); }catch(e){}
+  }
+  async function mirrorPrune(need){
+    await mirrorIndex();
+    if(mirrorSum + Number(need||0) <= MIRROR_MAX) return 0;
+    const items = Object.keys(mirrorMap)
+      .map(p=>({p, at:Number((mirrorMap[p] && mirrorMap[p].at)||0), size:Number((mirrorMap[p] && mirrorMap[p].size)||0)}))
+      .sort((a,b)=>a.at-b.at);
+    let i = 0;
+    while(mirrorSum + Number(need||0) > MIRROR_MAX && i < items.length){ await mirrorDrop(items[i].p); i++; }
+    return i;
+  }
+  /* Тихая проверка места: зеркало — кеш, поэтому при нехватке просто не кэшируем
+     и не показываем модалку «мало места» (она про потерю данных, а не про кеш). */
+  async function quietSpace(extra){
+    try{
+      if(!navigator.storage || !navigator.storage.estimate) return true;
+      const e = await navigator.storage.estimate();
+      const quota = Number(e.quota)||0, used = Number(e.usage)||0;
+      return !quota || used + Number(extra||0) < quota*0.9;
+    }catch(e){ return true; }
+  }
+  async function mirrorPut(path, blob){
+    if(!path || !blob || !blob.size) return false;
+    await mirrorIndex();
+    if(mirrorMap[path]) return true;
+    if(!(await quietSpace(blob.size))) return false;
+    try{ await putBlob(blob, MIRROR + path, {name: String(path).split('/').pop()||'', type: blob.type}); }
+    catch(e){ return false; }
+    mirrorMap[path] = {size: blob.size, at: Date.now()};
+    mirrorSum += blob.size;
+    await mirrorPrune(0);
+    mirrorIndexFlush();
+    return true;
+  }
+  async function cloudToUrl(path){
+    if(!path) return '';
+    const key = MIRROR + path;
+    if(urlCache.has(key)) return urlCache.get(key);
+    await mirrorIndex();
+    if(mirrorMap[path]){
+      let blob = null;
+      try{ blob = await getBlobByKey(key); }catch(e){}
+      if(blob){
+        const u = URL.createObjectURL(blob);
+        urlCache.set(key, u);
+        return u;
+      }
+      await mirrorDrop(path);            // индекс разошёлся с данными
+    }
+    const signed = await signedUrl(path);
+    if(!signed) return '';
+    try{
+      const resp = await fetch(signed);
+      if(!resp.ok) return signed;
+      const blob = await resp.blob();
+      if(!blob || !blob.size) return signed;
+      if(await mirrorPut(path, blob)){
+        const u = URL.createObjectURL(blob);
+        urlCache.set(key, u);
+        return u;
+      }
+      return signed;
+    }catch(e){ return signed; }
+  }
+  function mirrorStats(){
+    const map = mirrorMap || {};
+    return {count: Object.keys(map).length, bytes: mirrorSum, limit: MIRROR_MAX};
+  }
+
+  /* Локальная память: без persist() iOS может выселить IndexedDB. */
+  let persistState = null;
+  async function requestPersist(){
+    if(!navigator.storage || !navigator.storage.persist) return null;
+    try{
+      let ok = await navigator.storage.persisted();
+      if(!ok) ok = await navigator.storage.persist();
+      persistState = {ok:!!ok, at:Date.now()};
+      if(typeof prefs !== 'undefined' && prefs){
+        prefs.localPersist = persistState;
+        try{ LS.set(K.prefs, prefs); }catch(e){}
+      }
+      return !!ok;
+    }catch(e){ return null; }
+  }
+  function persistInfo(){
+    if(typeof prefs !== 'undefined' && prefs && prefs.localPersist) return prefs.localPersist;
+    return persistState;
+  }
+
   async function resolve(value){
     if(!value || typeof value !== 'string') return value;
     if(isRef(value)){
@@ -176,7 +390,7 @@
         return url;
       }catch(e){ return ''; }
     }
-    if(isCloudRef(value)) return signedUrl(cloudPathOf(value));
+    if(isCloudRef(value)) return cloudToUrl(cloudPathOf(value));
     const pub = publicTeaPath(value);
     if(pub) return (await signedUrl(pub)) || value;
     if(isFile(value)){
@@ -196,8 +410,8 @@
     }
     if(isCloudRef(value)){
       const path = cloudPathOf(value);
-      const hit = signedCache.get(path);
-      if(hit && hit.until > Date.now()) return hit.url;
+      const cached = urlCache.get(MIRROR + path);
+      if(cached) return cached;
       resolve(value).then(u => { if(u) scheduleRerender(); });
       return BLANK;
     }
@@ -220,7 +434,12 @@
       try{ return await getBlobByKey(key); }catch(e){ return null; }
     }
     if(isCloudRef(value)){
-      const url = await signedUrl(cloudPathOf(value));
+      const path = cloudPathOf(value);
+      if(await mirrorHas(path)){
+        const local = await getBlobByKey(MIRROR + path).catch(()=>null);
+        if(local) return local;
+      }
+      const url = await signedUrl(path);
       if(!url) return null;
       try{ return (await fetch(url)).blob(); }catch(e){ return null; }
     }
@@ -443,6 +662,8 @@
     storeDataUrl, storeValue, refForDataUrl, resolve, src, getBlob, toDataUrl,
     delete: deleteByKeys, deleteKeys: deleteByKeys,
     migrateState, sanitizeState, migratePublicState, primeState, inlineState, scheduleRerender,
+    FREE_CLOUD, usage, usageInfo: usageCached, addUsage, subUsage, quotaLeft, markFull,
+    mirrorStats, mirrorWarm: mirrorIndex, requestPersist, persistInfo,
     get enabled(){ return enabled; }
   };
   window.StorageGuard = StorageGuard;
