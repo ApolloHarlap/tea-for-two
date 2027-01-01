@@ -8,6 +8,13 @@
 const $ = s => document.querySelector(s);
 const NF = new Intl.NumberFormat('ru-RU');
 const fmt = n => NF.format(n);
+function plural(n, one, few, many){
+  const a = Math.abs(Number(n) || 0) % 100, b = a % 10;
+  if(a > 10 && a < 20) return many;
+  if(b === 1) return one;
+  if(b >= 2 && b <= 4) return few;
+  return many;
+}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
@@ -18,7 +25,7 @@ const LS = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
 const K = { data:'tea4two.archive', id:'tea4two.identity', prefs:'tea4two.prefs', cloud:'tea4two.cloud', device:'tea4two.device' };
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 const timeHM = ts => new Date(ts).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const dateShort = ts => new Date(ts).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
 function dayLabel(ts){
@@ -80,6 +87,7 @@ const IC = {
   eye:'<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff:'<path d="M3 3l18 18"/><path d="M10.6 5.6A10.9 10.9 0 0112 5.5c6.5 0 10 6.5 10 6.5a17 17 0 01-3.2 4.1M6.5 7.1A17 17 0 002 12s3.5 6.5 10 6.5c1.7 0 3.2-.4 4.5-1.1"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>',
   pilcrow:'<path d="M13 4v16M17 4v16M17 4h-4a4 4 0 000 8h4"/>',
+  note:'<path d="M5.5 3.5h9L19 8v12.5H5.5z"/><path d="M14.5 3.5V8H19"/><path d="M8.5 12.5h7M8.5 16h4.5"/>',
   toc:'<path d="M4 6h16M4 12h10M4 18h14"/>'
 };
 const icon = (n, s=18, fill=false) =>

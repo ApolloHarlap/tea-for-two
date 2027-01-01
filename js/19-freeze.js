@@ -12,13 +12,6 @@
 const FREEZE_ORPHANS = 'tea4two.orphans';
 const FREEZE_SQL_HINT = 'В Supabase не хватает колонки frozen. Откройте настройки → «Облако» и выполните обновлённый SQL-скрипт, затем повторите.';
 
-function plural(n, one, few, many){
-  const a = Math.abs(Number(n) || 0) % 100, b = a % 10;
-  if(a > 10 && a < 20) return many;
-  if(b === 1) return one;
-  if(b >= 2 && b <= 4) return few;
-  return many;
-}
 function freezeErr(kind, detail){
   const e = new Error('freeze-' + kind);
   e.freezeKind = kind;

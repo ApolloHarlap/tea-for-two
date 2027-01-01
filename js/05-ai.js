@@ -15,7 +15,7 @@ function ctxText(){
   if(!AI.cfg.ctx||ui.view!=='thread'||!ui.topicId)return'';
   const t=topicById(ui.topicId);const mm=topicMsgs(ui.topicId).slice(-AI.cfg.ctxN);
   let s=`Тема: «${t.title}». ${t.desc||''}\nПереписка (последние ${mm.length}):\n`;
-  mm.forEach(m=>{s+=`[${timeHM(m.ts)}] ${P(m.author).name}: ${m.body||'(изображение)'}\n`;});
+  mm.forEach(m=>{s+=`[${timeHM(m.ts)}]${isAside(m)?' (мимо полотна)':''} ${P(m.author).name}: ${m.body||'(изображение)'}\n`;});
   return s.length>12000?s.slice(-12000):s;
 }
 const PRESETS=[

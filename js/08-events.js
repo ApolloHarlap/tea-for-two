@@ -47,6 +47,9 @@ document.addEventListener('click', e=>{
       prefs.authorByTopic[ui.topicId] = ui.author; LS.set(K.prefs, prefs);
       renderList(); play('ui'); break;
     case 'msg-reply': setReply(id); break;
+    case 'msg-aside': toggleAside(id); break;
+    case 'toggle-aside-mode': setAsideMode(!ui.aside); break;
+    case 'show-asides': { ui.reader=false; renderThread(); toast('Заметки на полях видны в переписке', {icon:'note'}); break; }
     case 'reply-cancel': cancelReply(); break;
     case 'jump-msg': e.stopPropagation(); jumpToMsg(id); break;
     case 'msg-edit': { const m=msgById(id); if(m&&isPhone()) openEditFull(m); else startEdit(id); } break;
