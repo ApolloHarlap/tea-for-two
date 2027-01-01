@@ -471,6 +471,42 @@ function frozenPhotos(m){
   return out;
 }
 const isFrozenBlur = (m, v) => !!(m && m.frozen && typeof v === 'string' && v.startsWith('data:image/'));
+/* ---------- заметки на полях ----------
+   «Мимо полотна» — служебный ключ в reactions (как __album у альбомов),
+   поэтому схема в Supabase не меняется, а флаг всё равно синхронизируется. */
+const ASIDE_KEY = '__aside';
+const isAside = m => !!(m && m.reactions && m.reactions[ASIDE_KEY]);
+/* Текст темы для полотна, экспорта и разбивки на главы: без болтовни. */
+const canvasMsgs = id => topicMsgs(id).filter(m=>!isAside(m));
+function toggleAside(id){
+  const m = msgById(id); if(!m) return;
+  m.reactions = m.reactions || {};
+  const on = !m.reactions[ASIDE_KEY];
+  if(on) m.reactions[ASIDE_KEY] = 1; else delete m.reactions[ASIDE_KEY];
+  persist(); dbUpdateMsg(m);
+  if(ui.view === 'thread'){
+    if(ui.reader && topicById(ui.topicId)) renderReaderPage(topicById(ui.topicId));
+    else renderList();
+  }
+  play('ui');
+  toast(on ? 'Убрано из полотна — в тексте темы этой фразы не будет' : 'Возвращено в полотно — текст снова читается',
+    {icon:'note', action:{label:'Отменить', fn:()=>toggleAside(id)}});
+}
+/* Режим композера: включён — следующее сообщение уходит мимо полотна. */
+function setAsideMode(on){
+  ui.aside = !!on;
+  const ta = $('#composer-ta'), chip = $('#aside-chip');
+  const btn = document.querySelector('#composer [data-action="toggle-aside-mode"]');
+  if(ta) ta.classList.toggle('aside-mode', ui.aside);
+  if(chip) chip.hidden = !ui.aside;
+  if(btn){ btn.classList.toggle('on', ui.aside); btn.setAttribute('aria-pressed', ui.aside ? 'true' : 'false'); }
+  if(ta){
+    if(ta.dataset.ph == null) ta.dataset.ph = ta.getAttribute('placeholder') || '';
+    ta.setAttribute('placeholder', ui.aside ? 'Комментарий на полях — в текст темы не попадёт…' : ta.dataset.ph);
+  }
+  play('ui');
+  if(ta && !isMobileLayout()) ta.focus();
+}
 function msgImages(m){
   if(!m) return [];
   if(m.sticker && m.image) return [m.image];
@@ -530,7 +566,8 @@ function msgHTML(m){
   const sel = ui.selected.has(m.id);
   const editing = ui.editingId === m.id;
   const re = m.reactions||{};
-  const reCount = Object.keys(re).filter(k=>k!=='__album' && re[k]).length;
+  const reCount = Object.keys(re).filter(k=>k!=='__album' && k!==ASIDE_KEY && re[k]).length;
+  const asideOn = !!re[ASIDE_KEY];
   const body = m.body||'';
   const isSticker = !!m.sticker;
   const long = body.length > COLLAPSE_AT;
@@ -554,13 +591,15 @@ function msgHTML(m){
         <button class="btn btn-primary btn-sm" data-action="edit-save" data-id="${esc(m.id)}">${icon('check',14)} Сохранить</button>
       </div>
     </div>` : `
-    <div class="bubble${isSticker && !body ? ' sticker-only' : ''}" style="${cvars(p.color)}" ${ui.selectMode?`data-action="msg-check" data-id="${esc(m.id)}"`:''}>
+    <div class="bubble${isSticker && !body ? ' sticker-only' : ''}${asideOn?' aside':''}" style="${cvars(p.color)}" ${ui.selectMode?`data-action="msg-check" data-id="${esc(m.id)}"`:''}>
+      ${asideOn?`<div class="aside-mark">${icon('note',12)} мимо полотна</div>`:''}
       ${replyQuoteHTML(m)}${bodyHtml}${imgHtml}
     </div>
     <div class="msg-actions">
       ${reCount?`<button class="react-pill ${re[identity]?'mine':''}" data-action="msg-react" data-id="${esc(m.id)}" title="${re[identity]?'Убрать сердечко':'Поставить сердечко'}">❤️ ${reCount}</button>`:''}
       <button class="mini-btn" data-action="msg-react" data-id="${esc(m.id)}" title="Сердечко">${icon('heart',15,!!re[identity])}</button>
       <button class="mini-btn" data-action="msg-reply" data-id="${esc(m.id)}" title="Ответить">${icon('reply',15)}</button>
+      <button class="mini-btn${asideOn?' aside-on':''}" data-action="msg-aside" data-id="${esc(m.id)}" title="${asideOn?'Вернуть в полотно':'Исключить из полотна'}" aria-pressed="${asideOn?'true':'false'}">${icon('note',15)}</button>
       <button class="mini-btn${m.vibe!==undefined?' vibe-on':''}" data-action="msg-vibe" data-id="${esc(m.id)}" title="Атмосфера сцены">${icon('vibe',15)}</button>
       <button class="mini-btn" data-action="msg-edit" data-id="${esc(m.id)}" title="Редактировать">${icon('edit',15)}</button>
       ${body?`<button class="mini-btn" data-action="msg-copy" data-id="${esc(m.id)}" title="Скопировать текст">${icon('copy',15)}</button>`:''}
@@ -568,7 +607,7 @@ function msgHTML(m){
     </div>`;
   const t=topicById(m.topicId); const c=t&&t.canon?canonOf(t):null;
   const hasViolation=c&&c.violations.some(v=>v.msgId===m.id&&v.state==='pending');
-  return `<div class="msg ${mine?'mine':''} ${sel?'selected':''} ${hasViolation?'violation':''}" data-id="${esc(m.id)}" style="${cvars(p.color)}">
+  return `<div class="msg ${mine?'mine':''} ${sel?'selected':''} ${hasViolation?'violation':''}${asideOn?' is-aside':''}" data-id="${esc(m.id)}" style="${cvars(p.color)}">
     ${hasViolation?`<span class="violation-badge" title="Нарушает правило канона">${icon('warning',12)}</span>`:''}
     ${ui.selectMode?`<div class="sel-box" data-action="msg-check" data-id="${esc(m.id)}" role="checkbox" aria-checked="${sel}">${sel?icon('check',15):''}</div>`:''}
     <span class="ava" style="${cvars(p.color)}" data-action="filter-author" data-author="${esc(m.author)}" title="Показать только ${esc(p.name)}">${esc(p.emoji)}</span>
@@ -786,12 +825,17 @@ function renderComposer(){
       <span class="comp-who" style="${cvars(me.color)}"><span class="ava" style="${cvars(me.color)}">${esc(me.emoji)}</span>Пишет <b style="color:var(--aci)">${esc(me.name)}</b> · <button data-action="identity">сменить</button></span>
       <span class="sp"></span>
       ${fmtBarHTML('composer-ta')}
+      <button class="icon-btn aside-btn${ui.aside?' on':''}" data-action="toggle-aside-mode" aria-pressed="${ui.aside?'true':'false'}" title="Не добавлять в полотно — комментарий на полях" aria-label="Не добавлять в полотно">${icon('note',18)}</button>
       <button class="icon-btn" data-action="expand-composer" title="На весь экран">${icon('up',18)}</button>
       <button class="icon-btn" data-emoji-toggle title="Смайлы" aria-label="Смайлы"><span class="sr-only">Смайлы</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.3 14.4c.9 1.3 2.2 2 3.7 2s2.8-.7 3.7-2"/><circle cx="9" cy="9.8" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="9.8" r=".9" fill="currentColor" stroke="none"/></svg></button>
       <button class="icon-btn" data-action="attach-menu" title="Прикрепить картинку (файл или ссылка)">${icon('image',18)}</button>
       <button class="icon-btn" data-action="open-import" title="Вставить старую переписку из ВК — разложим по сообщениям">${icon('upload',18)}</button>
     </div>
-    <textarea id="composer-ta" data-input="composer" class="thin-scroll" placeholder="${esc(ph)}"></textarea>
+    <div id="aside-chip" class="aside-chip" ${ui.aside?'':'hidden'}>
+      ${icon('note',14)}<span>Комментарий мимо полотна — в текст темы не попадёт</span>
+      <button class="mini-btn" data-action="toggle-aside-mode" aria-label="Выключить режим заметки">${icon('x',13)}</button>
+    </div>
+    <textarea id="composer-ta" data-input="composer" class="thin-scroll${ui.aside?' aside-mode':''}" placeholder="${esc(ph)}"></textarea>
     <div class="comp-foot">
       <span class="counter" id="char-count"><b>0</b> знаков · <b>0</b> слов <span class="inf" title="Ограничения на длину нет">· ∞</span></span>
       <button class="taut-pill" id="taut-pill" data-taut-open hidden title="Проверить повторы" aria-label="Проверить повторы" aria-expanded="false"></button>
@@ -980,7 +1024,8 @@ async function sendMessage(){
       if(attach) attach = await Media.storeValue(attach, {name:'message-image'});
     }
     const image = imgs[0] || attach || '';
-    const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image, ts:Date.now(), editedAt:null, reactions:{}, replyTo:ui.replyTo||null };
+    const reactions = ui.aside ? {[ASIDE_KEY]:1} : {};
+    const m = { id:uuid(), topicId:ui.topicId, author:identity||'a', body, image, ts:Date.now(), editedAt:null, reactions, replyTo:ui.replyTo||null };
     if(imgs.length) m.images = imgs.slice();
     state.messages.push(m);
     if(!persist()){
@@ -994,6 +1039,7 @@ async function sendMessage(){
     renderPasteHint(); renderAttach(); composerInput();
     renderList(true); pinThreadEnd();
     play('send');
+    if(ui.aside) toast('Ушло мимо полотна — в текст темы не попадёт', {icon:'note', dur:6000, action:{label:'В полотно', fn:()=>toggleAside(m.id)}});
     if(typeof workBotOnMessage === 'function') workBotOnMessage(m);
     if(!isMobileLayout()) ta.focus();
   }catch(e){
@@ -1391,9 +1437,11 @@ const safeName = s => s.replace(/[\\/:*?"<>|]/g,'').trim().slice(0,60) || 'tema'
 function topicTxt(id, onlyIds=null){
   const t = topicById(id); if(!t) return '';
   let mm = topicMsgs(id);
+  /* Явный выбор пользователя уважаем, а полотно собираем только из самого текста. */
   if(onlyIds) mm = mm.filter(m=>onlyIds.includes(m.id));
+  else mm = mm.filter(m=>!isAside(m));
   return `«${t.title}» — Чай на двоих\n${t.desc||''}\nЭкспорт: ${stamp(Date.now())}\n${'—'.repeat(40)}\n\n` +
-    mm.map(msgToText).join('\n\n') + '\n';
+    mm.map(m=>(onlyIds && isAside(m) ? '[мимо полотна] ' : '') + msgToText(m)).join('\n\n') + '\n';
 }
 function exportTopicTxt(id, onlyIds=null){
   const t = topicById(id); if(!t) return;

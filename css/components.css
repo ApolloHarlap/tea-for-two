@@ -351,6 +351,29 @@ main{max-width:1180px;margin:0 auto;padding:calc(var(--hh) + 20px) clamp(12px,3v
 .steps li{counter-increment:s;display:flex;gap:10px;font-size:13.5px;font-weight:600;color:var(--ink2);line-height:1.45}
 .steps li::before{content:counter(s);flex:none;width:22px;height:22px;border-radius:50%;background:var(--grad-primary);color:#fff;
   font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+/* заметки на полях: сообщение живёт в переписке, но не в полотне */
+.aside-btn.on{background:var(--violet-soft);color:var(--violet-ink)}
+.aside-btn.on:hover{background:var(--violet-soft);color:var(--violet-ink)}
+.aside-chip{display:flex;align-items:center;gap:7px;margin:0 0 8px;padding:7px 8px 7px 11px;border-radius:12px;
+  background:var(--violet-soft);color:var(--violet-ink);border:1.5px dashed color-mix(in srgb,var(--violet) 45%,transparent);
+  font-size:12.5px;font-weight:800;line-height:1.3}
+.aside-chip[hidden]{display:none}
+.aside-chip span{flex:1;min-width:0}
+.aside-chip .mini-btn{width:22px;height:22px;border-radius:7px;color:var(--violet-ink);flex:none}
+.aside-chip .mini-btn:hover{background:color-mix(in srgb,var(--violet) 18%,transparent);color:var(--violet-ink)}
+#composer-ta.aside-mode{color:var(--violet-ink)}
+#composer-ta.aside-mode::placeholder{color:color-mix(in srgb,var(--violet-ink) 70%,transparent)}
+.bubble.aside{background:color-mix(in srgb,var(--violet-soft) 45%,var(--acs));
+  border-style:dashed;border-color:color-mix(in srgb,var(--violet) 45%,transparent);box-shadow:none}
+.aside-mark{display:flex;width:fit-content;align-items:center;gap:5px;margin-bottom:7px;padding:2px 8px;border-radius:999px;
+  background:color-mix(in srgb,var(--violet) 16%,transparent);color:var(--violet-ink);
+  font-size:11px;font-weight:800;letter-spacing:.01em}
+.msg.is-aside .who{opacity:.85}
+.mini-btn.aside-on{background:var(--violet-soft);color:var(--violet-ink)}
+.mini-btn.aside-on:hover{background:color-mix(in srgb,var(--violet) 22%,transparent);color:var(--violet-ink)}
+.reader-aside-note{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;vertical-align:baseline;
+  background:var(--violet-soft);color:var(--violet-ink);font-size:11.5px;font-weight:800;cursor:pointer}
+.reader-aside-note:hover{background:color-mix(in srgb,var(--violet) 20%,transparent)}
 /* замороженные медиа: размытая подложка, бейдж и карточки файлов из архива */
 .msg-photo{position:relative;display:block;line-height:0}
 .msg-photo.is-frozen .msg-img,.msg-photo.is-frozen .msg-sticker{filter:blur(7px) saturate(.9);transform:scale(1.02)}

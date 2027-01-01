@@ -9,7 +9,7 @@ function readerOnScroll(){
   document.querySelectorAll('.toc button[data-id]').forEach(b=>b.classList.toggle('on', cur==='ch-'+b.dataset.id));
 }
 function sortedChapters(t){
-  const mm=topicMsgs(t.id);
+  const mm=canvasMsgs(t.id);
   return (t.chapters||[]).map(c=>({c,i:mm.findIndex(m=>m.id===c.msgId)})).filter(x=>x.i>=0).sort((a,b)=>a.i-b.i);
 }
 function renderStatusChips(){
@@ -50,7 +50,10 @@ function readerParas(m){
 function renderReaderPage(t){
   if(window.__teaResetThreadBar) window.__teaResetThreadBar();
   readerCleanup();
-  const mm=topicMsgs(t.id), chs=sortedChapters(t), arch=t.status==='archived';
+  const mm=canvasMsgs(t.id), chs=sortedChapters(t), arch=t.status==='archived';
+  /* Заметки на полях в текст не идут, но читателю полезно знать, что они есть. */
+  const asideCount = topicMsgs(t.id).length - mm.length;
+  const chars = mm.reduce((s,m)=>s+(m.body||'').length,0);
   let html='', open=false, num=0;
   const headAt=i=>chs.find(x=>x.i===i);
   if(!mm.length) html=`<div class="empty"><h3>Пока пустой лист</h3><p>Верни диалог в работу и напишите первую сцену.</p></div>`;
@@ -91,7 +94,7 @@ function renderReaderPage(t){
       </aside>
       <article class="reader" id="reader" style="--rs:${prefs.readerSize||18}px">
         <div class="reader-title">${esc(t.title)}</div>
-        <div class="reader-sub">${arch?'закрытый диалог · полотно':'черновик · полотно'} · ${fmt(mm.reduce((s,m)=>s+(m.body||'').length,0))} знаков</div>
+        <div class="reader-sub">${arch?'закрытый диалог · полотно':'черновик · полотно'} · ${fmt(chars)} ${plural(chars,'знак','знака','знаков')}${asideCount?` · <button class="reader-aside-note" data-action="show-asides" title="Показать в переписке">${icon('note',12)} мимо полотна: ${asideCount}</button>`:''}</div>
         ${html}
       </article>
     </div>`;
@@ -125,7 +128,7 @@ function deleteChapter(id){
 }
 async function chapAI(){
   const t=topicById(ui.topicId); if(!t)return;
-  const mm=topicMsgs(t.id); if(mm.length<4){toast('Слишком мало текста для разбивки',{icon:'spark'});return;}
+  const mm=canvasMsgs(t.id); if(mm.length<4){toast('Слишком мало текста для разбивки',{icon:'spark'});return;}
   if(!prConfigured()){toast('Суфлёр не настроен — открой ✨ и укажи Ollama или API',{icon:'sliders',dur:6000});togglePrompter();AI.showCfg=true;renderPrompter();return;}
   if(AI.busy){toast('Суфлёр сейчас отвечает — подожди',{icon:'spark'});return;}
   const btn=document.querySelector('[data-action="chap-ai"]'); if(btn){btn.disabled=true;btn.innerHTML=icon('refresh',14)+' Думаю…';}

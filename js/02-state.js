@@ -87,7 +87,7 @@ const ui = {
   selectMode:false, selected:new Set(), expanded:new Set(),
   editingId:null, editDraft:'', attach:null, attachs:[], galleryScroll:0,
   connecting:false, onlineFriends:{}, pasteText:null, quotaWarned:false, replyTo:null,
-  reader:false, statusFilter:prefs.statusFilter||'all'
+  reader:false, statusFilter:prefs.statusFilter||'all', aside:false
 };
 let cloud = { client:null, channel:null, subscribed:false, creds:LS.get(K.cloud, CLOUD_DEFAULTS) };
 let cloudDown = false;
