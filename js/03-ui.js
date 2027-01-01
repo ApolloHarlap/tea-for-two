@@ -699,7 +699,7 @@ function renderList(scrollBottom=false){
   }
   list.innerHTML = html;
   renderChips();
-  if(!prefs.avaMenuHint && mm.length){
+  if(!prefs.avaMenuHint && mm.length && !window.__tourActive){
     prefs.avaMenuHint = 1; LS.set(K.prefs, prefs);
     toast('Долгое нажатие (или правый клик) на аватар — все действия с сообщением', {icon:'note'});
   }
