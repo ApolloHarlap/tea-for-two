@@ -8,7 +8,10 @@ document.addEventListener('click', e=>{
   switch(a){
     case 'topic-hub': openTopicHub(); break;
     case 'hub-close': closeTopicSheet(); break;
-    case 'thread-search': { closeTopicSheet(); const top=document.querySelector('.thread-top'); if(top) top.classList.add('searching'); setTimeout(()=>{ const inp=$('#msg-search'); if(inp){ inp.focus(); inp.select(); } },60); } break;
+    case 'thread-search': { closeTopicSheet(); const top=document.querySelector('.thread-top'); if(top) top.classList.add('searching');
+      const focusSearch=()=>{ const inp=$('#msg-search'); if(inp&&document.activeElement!==inp){ inp.focus(); inp.select(); } };
+      requestAnimationFrame(()=>{ focusSearch(); setTimeout(focusSearch,120); });
+      setTimeout(focusSearch,320); } break;
     case 'thread-search-close': { const top=document.querySelector('.thread-top'); if(top) top.classList.remove('searching'); ui.mq=''; const inp=$('#msg-search'); if(inp) inp.value=''; renderList(); } break;
     case 'stage-set': { const t=topicById(ui.topicId); if(!t) break; const st=el.dataset.stage; if(st!=='idea'&&st!=='fic') break; if(t.stage===st){ closeTopicSheet(); break; } t.stage=st; persist(); dbUpdateTopic(t); closeTopicSheet(); renderThread(); toast(st==='fic'?'Этап: пишем текст':'Этап: обсуждаем идею',{icon:'book'}); play('ui'); } break;
     case 'hub-export': { const t=topicById(ui.topicId); if(t) openExportSheet(t); } break;
