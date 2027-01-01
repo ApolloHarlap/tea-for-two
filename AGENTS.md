@@ -79,3 +79,10 @@
   edge-функцию `push-notify` и таблицу `push_subs`, которых в проекте нет. Секреты бота живут только
   в Secrets воркера, в репозитории их нет; ссылка на бота для карточки в настройках — `prefs.tgBot`
   (или константа `TG_BOT` в `js/01-core.js`).
+- У уведомлений две равнозначные реализации: Cloudflare Worker (`worker/tg-notify.js`,
+  деплой `wrangler deploy`) и Supabase Edge Function (`supabase/functions/tg-notify/index.ts`,
+  деплой в панели → Edge Functions → Deploy a new function → Via Editor, **Verify JWT выключить**,
+  секреты в Project Settings → Edge Functions → Secrets). Логика одна: получатель по `record.author`,
+  без текста переписки, склейка 45 с (в воркере — Cache API, в функции — `Map` в памяти изолята),
+  проверка `x-webhook-secret`. Правя одну реализацию, проверь вторую: тесты —
+  `node worker/tg-notify.test.mjs` и `deno test --allow-env --allow-net supabase/functions/tg-notify/`.
