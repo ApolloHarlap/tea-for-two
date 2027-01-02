@@ -3,6 +3,11 @@
 (function(){
   const STAR_SIZES = [13,22,16,19,14,21,17,20,15,22,18,14,16];
   const PEND_GRAVITY_SCALE = 0.36;
+  const PEND_TILT_SCALE = 0.4;
+  const SPIN_ACCEL = 0.06;
+  const SPIN_MAX = 0.10;
+  const SPIN_DECAY = 0.985;
+  const SPIN_FORCE = 0.000006;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
   const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
   const M = window.Matter;
@@ -13,11 +18,12 @@
   let pends=[], stars=[], engine=null, runner=null, walls=[], obstacles=[];
   let threadCanvas=null, threadCtx=null, threadCanvasBack=null, threadCtxBack=null;
   let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0;
+  let spinVelocity=0, spinAngle=0, spinAxisX=0, pendRestTimer=0, pendFrozen=false;
   let tilt=0, targetTilt=0, motionSeen=false;
   let gravX=0, gravY=1, targetGravX=0, targetGravY=1;
   let pointerBound=false, askBound=false, motionBound=false;
   let motionPermissionAsked=false, motionGranted=false;
-  let resizeObs=null, mainObs=null;
+  let resizeObs=null, mainObs=null, astrolabeEl=null;
 
   function svgMarkup(){
     return `
@@ -85,11 +91,11 @@
         </g>
 
         <g class="layla-spindle" filter="url(#layla-glow)" transform="translate(0 2)">
-          <line x1="340" y1="56" x2="340" y2="78" stroke="url(#layla-gold)" stroke-width=".6" opacity=".55"/>
-          <polygon points="340,22 347,40 340,58 333,40" fill="url(#layla-ice)" stroke="rgba(229,197,133,.9)" stroke-width=".6"/>
-          <path d="M340 22L340 58M333 40L340 43L347 40" stroke="rgba(229,197,133,.58)" stroke-width=".45" fill="none"/>
-          <polygon points="340,22 333,40 340,43" fill="#fff" opacity=".3"/>
-          <circle cx="340" cy="22" r="1.2" fill="#EAF9FF"/>
+          <line x1="340" y1="49" x2="340" y2="58" stroke="url(#layla-gold)" stroke-width=".5" opacity=".5"/>
+          <polygon points="340,31 343.5,40 340,49 336.5,40" fill="url(#layla-ice)" stroke="rgba(229,197,133,.9)" stroke-width=".5"/>
+          <path d="M340 31L340 49M336.5 40L340 42L343.5 40" stroke="rgba(229,197,133,.58)" stroke-width=".4" fill="none"/>
+          <polygon points="340,31 336.5,40 340,42" fill="#fff" opacity=".3"/>
+          <circle cx="340" cy="31" r=".9" fill="#EAF9FF"/>
         </g>
 
         <line class="layla-thread" x1="340" y1="60" x2="340" y2="88" stroke="url(#layla-ice)" stroke-width=".7" opacity=".72"/>
@@ -161,6 +167,7 @@
             <circle r="1.2" fill="#fff" opacity=".84"/>
           </g>
         </g>
+        <ellipse class="layla-spin-hit" cx="340" cy="112" rx="112" ry="88" fill="transparent" pointer-events="all"/>
       </svg>`;
   }
 
@@ -171,17 +178,33 @@
       hero.addEventListener('pointerleave', onPointerLeave, {passive:true});
       pointerBound = true;
     }
-    if(motionGranted){
-      attachMotion();
-    } else if(supportsMotion){
-      if(needsMotionPermission){
-        if(!motionPermissionAsked && !askBound){
-          document.addEventListener('pointerdown', onAsk, {passive:true});
-          askBound = true;
-        }
-      } else {
-        attachMotion();
-      }
+    if(!supportsMotion) return;
+    attachMotion();
+    if(needsMotionPermission && !motionGranted && !motionPermissionAsked && !askBound){
+      document.addEventListener('pointerdown', onAsk, {passive:true});
+      askBound = true;
+    }
+  }
+
+  function onCarouselTap(e){
+    if(e && e.button) return;
+    if(e) e.preventDefault();
+    spinVelocity = Math.min(SPIN_MAX, spinVelocity + SPIN_ACCEL);
+    wakeStars();
+  }
+
+  function bindSpin(){
+    const el = scene && scene.querySelector('.layla-astrolabe');
+    if(!el || astrolabeEl === el) return;
+    unbindSpin();
+    astrolabeEl = el;
+    el.addEventListener('pointerup', onCarouselTap, {passive:false});
+  }
+
+  function unbindSpin(){
+    if(astrolabeEl){
+      astrolabeEl.removeEventListener('pointerup', onCarouselTap);
+      astrolabeEl = null;
     }
   }
 
@@ -298,6 +321,8 @@
 
   function wakeStars(){
     if(!M) return;
+    pendRestTimer = 0;
+    pendFrozen = false;
     for(const s of stars) M.Sleeping.set(s.body, false);
     for(const p of pends){ for(const b of p.links) M.Sleeping.set(b, false); }
   }
@@ -350,13 +375,38 @@
 
   function counterPendulumGravity(){
     if(!engine || !pends.length) return;
-    const k = 1 - PEND_GRAVITY_SCALE;
-    const gx = engine.gravity.x * engine.gravity.scale * k;
-    const gy = engine.gravity.y * engine.gravity.scale * k;
+    const kx = 1 - PEND_GRAVITY_SCALE * PEND_TILT_SCALE;
+    const ky = 1 - PEND_GRAVITY_SCALE;
+    const gx = engine.gravity.x * engine.gravity.scale * kx;
+    const gy = engine.gravity.y * engine.gravity.scale * ky;
     for(const p of pends){
       for(const b of p.links){
         b.force.x -= b.mass * gx;
         b.force.y -= b.mass * gy;
+      }
+    }
+  }
+
+  function updateSpinAnchors(){
+    for(const p of pends){
+      const theta = p.theta0 + spinAngle;
+      const a = p.toStage(340 + 100 * Math.cos(theta), 60 + 24 * Math.sin(theta));
+      p.anchor.x = a.x;
+      p.anchor.y = a.y;
+      const top = p.constraints[0];
+      if(top && top.pointA){
+        top.pointA.x = a.x;
+        top.pointA.y = a.y;
+      }
+    }
+  }
+
+  function applyPendulumForces(){
+    updateSpinAnchors();
+    counterPendulumGravity();
+    if(spinVelocity > 0.0001){
+      for(const p of pends){
+        p.body.force.x += (p.body.position.x - spinAxisX) * spinVelocity * SPIN_FORCE;
       }
     }
   }
@@ -367,12 +417,19 @@
       for(const p of pends) M.Composite.remove(engine.world, p.links.concat(p.constraints));
       pends = [];
     }
+    pendFrozen = false;
+    pendRestTimer = 0;
     const svg = scene.querySelector('.layla-astrolabe');
     if(!svg) return;
     const ctm = svg.getScreenCTM();
     if(!ctm) return;
     const inv = ctm.inverse();
     const base = starsBox.getBoundingClientRect();
+    const sphereEl = scene.querySelector('.layla-sphere');
+    if(sphereEl){
+      const sr = sphereEl.getBoundingClientRect();
+      spinAxisX = sr.left - base.left + sr.width / 2;
+    }
     const toStage = (x, y) => {
       const pt = svg.createSVGPoint();
       pt.x = x; pt.y = y;
@@ -382,6 +439,7 @@
     for(const el of scene.querySelectorAll('.layla-pend')){
       const pv = (el.dataset.pivot || '0 0').split(/\s+/).map(Number);
       const sv = (el.dataset.star || '0 0').split(/\s+/).map(Number);
+      const theta0 = Math.atan2((pv[1] - 60) / 24, (pv[0] - 340) / 100);
       const anchor = toStage(pv[0], pv[1]);
       const star = toStage(sv[0], sv[1]);
       const total = Math.max(12, Math.hypot(star.x - anchor.x, star.y - anchor.y));
@@ -411,7 +469,7 @@
       }
       pends.push({
         el, starEl:el.querySelector('g'), links, constraints, body:links[links.length - 1],
-        anchor, depth:el.dataset.depth || 'front', svg, inv, base
+        anchor, theta0, toStage, depth:el.dataset.depth || 'front', svg, inv, base
       });
       M.Composite.add(engine.world, links.concat(constraints));
     }
@@ -505,7 +563,7 @@
     engine.positionIterations = 8;
     engine.velocityIterations = 6;
     engine.timing.timeScale = 0.78;
-    M.Events.on(engine, 'beforeUpdate', counterPendulumGravity);
+    M.Events.on(engine, 'beforeUpdate', applyPendulumForces);
     runner = M.Runner.create();
     buildWalls();
     buildObstacles();
@@ -539,7 +597,7 @@
     buildPendulums();
     resizeThreads();
     syncStars();
-    syncPendulums();
+    if(!pendFrozen) syncPendulums();
   }
 
   function syncStars(){
@@ -560,9 +618,23 @@
     if(engine){ engine.gravity.x = gravX; engine.gravity.y = gravY; }
     tilt += (targetTilt - tilt) * Math.min(1, dt * 6.5);
     if(Math.abs(tilt) < 0.0015 && Math.abs(targetTilt) < 0.0015) tilt = 0;
+    if(spinVelocity > 0){
+      spinAngle += spinVelocity;
+      spinVelocity *= SPIN_DECAY;
+      if(spinVelocity < 0.0004) spinVelocity = 0;
+      pendRestTimer = 0;
+    } else {
+      pendRestTimer += dt;
+      if(pendRestTimer > 2.2){
+        pendFrozen = true;
+        for(const p of pends){ for(const b of p.links) M.Sleeping.set(b, true); }
+      }
+    }
+    updateSpinAnchors();
     if(sphereConst){
       if(Math.abs(tilt) > 0.0002) sphereAngle += tilt * dt * 18;
-      sphereConst.setAttribute('transform', 'rotate(' + sphereAngle.toFixed(2) + ' 340 140)');
+      const shift = Math.sin(spinAngle * 1.7) * 7;
+      sphereConst.setAttribute('transform', 'translate(' + shift.toFixed(2) + ' 0) rotate(' + sphereAngle.toFixed(2) + ' 340 140)');
     }
 
     syncStars();
@@ -617,6 +689,7 @@
     threadCanvasBack.setAttribute('aria-hidden', 'true');
     wrap.insertBefore(threadCanvasBack, wrap.querySelector('.layla-astrolabe'));
     threadCtxBack = threadCanvasBack.getContext('2d');
+    bindSpin();
     setGravityTarget(0, 1);
 
     if(typeof ResizeObserver !== 'undefined'){
@@ -644,12 +717,14 @@
     if(mainObs){ mainObs.disconnect(); mainObs = null; }
     if(resizeObs){ resizeObs.disconnect(); resizeObs = null; }
     unbindInput();
+    unbindSpin();
     destroyPhysics();
     if(starsBox && starsBox.parentNode) starsBox.parentNode.removeChild(starsBox);
     if(scene && scene.parentNode) scene.parentNode.removeChild(scene);
     hero = null; scene = null; starsBox = null; sphereConst = null;
     pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null; threadCanvasBack = null; threadCtxBack = null;
     tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0;
+    spinVelocity = 0; spinAngle = 0; spinAxisX = 0; pendRestTimer = 0; pendFrozen = false;
     targetGravX = 0; targetGravY = 1; gravX = 0; gravY = 1;
   }
 

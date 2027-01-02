@@ -981,7 +981,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 [data-theme="layla"] .layla-mist i:nth-child(3){width:39%;height:46%;right:-2%;bottom:-16%;background:rgba(212,175,106,.08)}
 [data-theme="layla"] .layla-astrolabe{
   position:absolute;top:-6%;right:-5%;width:60%;height:100%;z-index:1;
-  overflow:visible;opacity:.95;
+  overflow:visible;opacity:.95;pointer-events:auto;cursor:pointer;touch-action:manipulation;
   filter:drop-shadow(0 0 18px rgba(142,214,255,.12));
 }
 [data-theme="layla"] .layla-ticks line{stroke-linecap:round}
