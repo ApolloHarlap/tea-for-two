@@ -22,7 +22,7 @@ const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './assets/emojis-xhs/giggle.png', './assets/emojis-xhs/disdain.png', './assets/emojis-xhs/crying.png',
   './assets/emojis-xhs/snicker.png', './assets/emojis-xhs/panicked.png', './assets/emojis-xhs/thumbs-up.png',
   './assets/emojis-xhs/lurking.png', './assets/emojis-xhs/smitten.png', './assets/emojis-xhs/fairy.png',
-  './assets/emojis-xhs/good-night.png'];
+  './assets/emojis-xhs/good-night.png', './assets/glacier-surf.jpg', './assets/glacier-ice-foam.jpg', './assets/glacier-shore.jpg'];
 
 self.addEventListener('install', e => {
   /* cache:'reload' — тянем с сервера, минуя HTTP-кеш: иначе новый воркер
