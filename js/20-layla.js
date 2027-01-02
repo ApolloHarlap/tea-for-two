@@ -13,6 +13,7 @@
   const SPIN_DECAY = 0.985;
   const SPIN_FORCE = 0.000006;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
+  const prefersStill = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
   const M = window.Matter;
   const supportsMotion = typeof window.DeviceMotionEvent !== 'undefined';
@@ -28,7 +29,8 @@
   let gravX=0, gravY=1, targetGravX=0, targetGravY=1;
   let pointerBound=false, askBound=false, motionBound=false;
   let motionPermissionAsked=false, motionGranted=false;
-  let resizeObs=null, mainObs=null, astrolabeEl=null;
+  let resizeObs=null, mainObs=null, visObs=null, motionMq=null, astrolabeEl=null;
+  let heroVisible=true;
 
   const STAR_PALETTES = {
     gold: {
@@ -134,7 +136,7 @@
             starSprites[key] = c;
           }
           delete STAR_SPRITE_PENDING[key];
-          if(running) drawStars();
+          if(scene) drawStars();
         };
         img.onerror = () => { delete STAR_SPRITE_PENDING[key]; };
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(starSpriteSVG(kind, tint));
@@ -761,6 +763,7 @@
 
   function start(){
     if(running || !scene || !engine) return;
+    if(prefersStill()){ syncStars(); syncPendulums(); return; }
     running = true;
     lastTs = 0;
     if(runner) M.Runner.run(runner, engine);
@@ -773,6 +776,19 @@
     raf = 0;
     lastTs = 0;
     if(runner && M) M.Runner.stop(runner);
+  }
+
+  function onHeroVisibility(entries){
+    const e = entries[entries.length - 1];
+    heroVisible = !!(e && e.isIntersecting);
+    if(heroVisible) start();
+    else stop();
+  }
+
+  function onMotionPrefChange(){
+    if(!scene) return;
+    if(prefersStill()) stop();
+    else if(heroVisible) start();
   }
 
   function mount(){
@@ -820,6 +836,17 @@
       resizeObs = new ResizeObserver(() => { if(scene){ resizeScene(); } });
       resizeObs.observe(hero);
     }
+    if(typeof IntersectionObserver !== 'undefined'){
+      const r = h.getBoundingClientRect();
+      heroVisible = r.bottom > 0 && r.top < (window.innerHeight || 0) && r.width > 0;
+      visObs = new IntersectionObserver(onHeroVisibility, {threshold:0});
+      visObs.observe(h);
+    }
+    if(window.matchMedia){
+      motionMq = matchMedia('(prefers-reduced-motion: reduce)');
+      if(motionMq.addEventListener) motionMq.addEventListener('change', onMotionPrefChange);
+      else if(motionMq.addListener) motionMq.addListener(onMotionPrefChange);
+    }
     if(typeof MutationObserver !== 'undefined' && !mainObs){
       const main = document.getElementById('main');
       if(main){
@@ -834,13 +861,20 @@
     initStarSprites();
     buildPhysics();
     resizeScene();
-    requestAnimationFrame(() => { if(scene){ resizeScene(); start(); } });
+    requestAnimationFrame(() => { if(scene){ resizeScene(); if(heroVisible) start(); } });
   }
 
   function unmount(){
     stop();
     if(mainObs){ mainObs.disconnect(); mainObs = null; }
     if(resizeObs){ resizeObs.disconnect(); resizeObs = null; }
+    if(visObs){ visObs.disconnect(); visObs = null; }
+    if(motionMq){
+      if(motionMq.removeEventListener) motionMq.removeEventListener('change', onMotionPrefChange);
+      else if(motionMq.removeListener) motionMq.removeListener(onMotionPrefChange);
+      motionMq = null;
+    }
+    heroVisible = true;
     unbindInput();
     unbindSpin();
     destroyPhysics();

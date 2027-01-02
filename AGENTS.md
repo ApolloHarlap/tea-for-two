@@ -195,3 +195,9 @@
   `.layla-astrolabe` (задние нити уходят за шар), `.layla-threads` — в звёздном слое
   поверх сферы. Кривая — два `quadraticCurveTo` через промежуточные тела цепочки.
   SVG-линии подвесов скрыты; звёзды-кристаллы двигаются как последнее звено.
+- Сцена засыпает, когда hero уходит из вьюпорта (`IntersectionObserver` → `stop`/`start`), и
+  не запускает Runner/rAF при `prefers-reduced-motion: reduce` — остаётся один статичный кадр.
+  Спрайты звёзд дорисовываются по `onload` и в статичном режиме (`if(scene) drawStars()`).
+- `[data-theme="layla"] .input/.textarea/.select` задают `background-color`, а не `background`:
+  шорткат сбрасывает `background-repeat/position` у `.select`, и золотой шеврон тайлится
+  по всей ширине (видно на «Все типы» в пинборде).

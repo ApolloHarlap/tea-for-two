@@ -960,7 +960,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 [data-theme="layla"] .input,
 [data-theme="layla"] .textarea,
 [data-theme="layla"] .select{
-  background:rgba(9,15,35,.6);
+  background-color:rgba(9,15,35,.6);
   border-color:rgba(229,197,133,.3);
   border-radius:14px;
   color:var(--ink);

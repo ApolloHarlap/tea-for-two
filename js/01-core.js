@@ -34,7 +34,7 @@ const THEMES = [
   {id:'layla',   label:'Луна',  icon:'star4',dark:true,  meta:'#0B1021', hint:'Лунная колыбель'}
 ];
 const themeById = id => THEMES.find(t => t.id === id) || THEMES[0];
-const APP_VERSION = '76';
+const APP_VERSION = '77';
 /* Бот для уведомлений: имя без @ или полная ссылка. Можно оставить пустым и
    вписать ссылку прямо в настройках — она хранится в prefs.tgBot. */
 const TG_BOT = '';
