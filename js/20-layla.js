@@ -620,7 +620,7 @@
     if(engine){ engine.gravity.x = gravX; engine.gravity.y = gravY; }
     tilt += (targetTilt - tilt) * Math.min(1, dt * 6.5);
     if(Math.abs(tilt) < 0.0015 && Math.abs(targetTilt) < 0.0015) tilt = 0;
-    const nextPendDeg = clamp(tilt * 12, -12, 12);
+    const nextPendDeg = clamp(-tilt * 12, -12, 12);
     if(Math.abs(nextPendDeg - pendDeg) > 0.05){
       pendDeg = nextPendDeg;
       document.documentElement.style.setProperty('--layla-pendulum-deg', pendDeg.toFixed(2) + 'deg');

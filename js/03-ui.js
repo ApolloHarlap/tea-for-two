@@ -239,6 +239,11 @@ function scrollDecoHTML(){
     <span class="scroll-cap scroll-cap-br"></span>
     <span class="scroll-fog scroll-fog-top"></span>
     <span class="scroll-fog scroll-fog-bottom"></span>
+    <span class="scroll-frame"></span>
+    <span class="scroll-corner scroll-corner-tl"></span>
+    <span class="scroll-corner scroll-corner-tr"></span>
+    <span class="scroll-corner scroll-corner-bl"></span>
+    <span class="scroll-corner scroll-corner-br"></span>
     <span class="scroll-edge scroll-edge-l"></span>
     <span class="scroll-edge scroll-edge-r"></span>
   </div>`;
