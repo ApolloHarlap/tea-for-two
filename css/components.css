@@ -639,9 +639,13 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   border-radius:3px;
   border-color:rgba(229,197,133,.32);
   overflow:visible;
+  animation:none;
+  contain:layout style;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
   box-shadow:0 18px 44px rgba(2,6,18,.5),inset 0 14px 18px -8px rgba(5,8,20,.75),inset 0 -14px 18px -8px rgba(5,8,20,.75),inset 18px 0 20px -22px rgba(5,8,20,.55),inset -18px 0 20px -22px rgba(5,8,20,.55),inset 0 0 0 1px rgba(142,214,255,.06);
 }
-[data-theme="layla"] .card>.cover{border-radius:inherit}
+[data-theme="layla"] .card>.cover{border-radius:inherit;contain:paint}
+[data-theme="layla"] .card>.card-body{contain:paint}
 [data-theme="layla"] .card::after{border-radius:inherit}
 [data-theme="layla"] .card:hover{
   transform:translateY(-3px);
@@ -650,7 +654,9 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 }
 [data-theme="layla"] .card::after{
   background:linear-gradient(to top,rgba(6,10,24,.94) 0%,rgba(8,13,30,.72) 60%,transparent 100%);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
 }
+[data-theme="layla"] .card .cover-menu{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(8,14,32,.72)}
 [data-theme="layla"] .card>.cover::before{
   content:"";position:absolute;z-index:2;right:-16%;top:-42%;width:74%;aspect-ratio:1;
   border:1px solid rgba(229,197,133,.32);border-radius:50%;
@@ -743,6 +749,13 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   transform-origin:top center;transform:rotate(var(--layla-pendulum-deg,0deg));will-change:transform;
   background:linear-gradient(to bottom,rgba(229,197,133,.9),rgba(212,175,106,.12));
 }
+[data-theme="layla"] .scroll-pendant-left{
+  left:24px;right:auto;height:20px;
+  background:linear-gradient(to bottom,rgba(229,197,133,.86),rgba(212,175,106,.1));
+}
+[data-theme="layla"] .scroll-pendant-left::before{
+  left:-5px;bottom:-8px;width:11px;height:11px;
+}
 [data-theme="layla"] .scroll-pendant::before{
   content:"";position:absolute;left:-5px;bottom:-8px;width:11px;height:11px;
   background:var(--layla-star-facet) center/contain no-repeat;
@@ -774,7 +787,27 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   border-bottom-color:rgba(229,197,133,.3);
   border-radius:0 0 22px 22px;
   box-shadow:0 10px 26px rgba(2,6,18,.28),inset 0 -1px 0 rgba(142,214,255,.08);
+  padding-top:14px;
 }
+[data-theme="layla"] .thread-top::before{
+  content:"";position:absolute;left:8%;right:8%;top:-8px;height:18px;z-index:0;pointer-events:none;
+  border:1px solid rgba(229,197,133,.22);border-bottom-color:transparent;border-radius:50%;
+  box-shadow:0 0 16px rgba(142,214,255,.05);
+}
+[data-theme="layla"] .thread-top::after{
+  content:"";position:absolute;left:-6px;right:-6px;top:-3px;height:6px;z-index:1;pointer-events:none;
+  border-radius:999px;
+  background:linear-gradient(180deg,#07152B 0%,#17365E 22%,#8A6A3A 42%,#D4AF6A 50%,#E5C585 55%,#8A6A3A 64%,#10223F 100%);
+  box-shadow:0 4px 8px -3px rgba(2,6,18,.85),inset 0 1px 0 rgba(229,197,133,.4);
+}
+[data-theme="layla"] #msg-list{position:relative}
+[data-theme="layla"] #msg-list::before,
+[data-theme="layla"] #msg-list::after{
+  content:"";position:absolute;top:0;bottom:0;width:1px;z-index:0;pointer-events:none;opacity:.62;
+  background:linear-gradient(to bottom,transparent,rgba(212,175,106,.3) 10%,rgba(212,175,106,.3) 90%,transparent);
+}
+[data-theme="layla"] #msg-list::before{left:0}
+[data-theme="layla"] #msg-list::after{right:0}
 
 /* Пустое состояние: орбита и звезда */
 [data-theme="layla"] .empty{
@@ -811,13 +844,31 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 }
 [data-theme="layla"] .drawer{
   overflow:hidden;
-  border-left:1px solid rgba(229,197,133,.4);
+  border-left:1px solid rgba(229,197,133,.46);
   border-radius:28px 0 0 28px;
-  box-shadow:inset 1px 0 0 rgba(142,214,255,.1),var(--shadow-lg);
+  background:
+    radial-gradient(120% 90% at 88% 0,rgba(52,86,170,.42),transparent 60%),
+    linear-gradient(160deg,rgba(13,24,54,.97),rgba(7,13,32,.99));
+  box-shadow:inset 0 0 0 1px rgba(188,232,255,.08),inset 0 0 0 6px rgba(212,175,106,.05),var(--shadow-lg);
+  -webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);
 }
 [data-theme="layla"] .drawer::before{
   content:"";position:absolute;inset:7px;z-index:0;pointer-events:none;
-  border:1px solid rgba(229,197,133,.16);border-radius:22px 0 0 22px;
+  border:1px solid rgba(229,197,133,.22);border-radius:22px 0 0 22px;
+  box-shadow:inset 0 0 0 1px rgba(188,232,255,.04);
+}
+[data-theme="layla"] .drawer::after{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(80% 50% at 80% 8%,rgba(188,232,255,.09),transparent 65%),
+    linear-gradient(to bottom,transparent,rgba(5,10,25,.18));
+}
+[data-theme="layla"] .drawer-head,
+[data-theme="layla"] .drawer-body,
+[data-theme="layla"] .drawer-actions{position:relative;z-index:1}
+[data-theme="layla"] .drawer-head{
+  border-bottom-color:rgba(229,197,133,.26);
+  background:linear-gradient(90deg,rgba(212,175,106,.06),transparent 55%);
 }
 [data-theme="layla"] .menu{
   border-radius:20px 20px 14px 14px;
@@ -830,9 +881,11 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   box-shadow:inset 0 1px 0 rgba(142,214,255,.12),var(--shadow-lg);
 }
 [data-theme="layla"] .composer{
-  border-radius:30px 30px 20px 20px;
-  border-color:rgba(229,197,133,.35);
-  box-shadow:inset 0 0 0 1px rgba(142,214,255,.08),inset 0 0 0 5px transparent,inset 0 0 0 6px rgba(229,197,133,.12),var(--shadow-lg);
+  border-radius:26px 26px 20px 20px;
+  border:1px solid rgba(229,197,133,.44);
+  background:linear-gradient(155deg,rgba(18,31,68,.78),rgba(9,17,39,.88));
+  box-shadow:inset 0 0 0 1px rgba(188,232,255,.1),inset 0 0 0 5px rgba(212,175,106,.05),var(--shadow-lg);
+  -webkit-backdrop-filter:blur(14px) saturate(1.15);backdrop-filter:blur(14px) saturate(1.15);
 }
 
 /* Кнопки-медальоны с двойной золотой обводкой */
@@ -849,16 +902,16 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 }
 [data-theme="layla"] .send-btn{
   position:relative;
+  width:48px;height:48px;
   border-radius:50%;
-  border:1px solid rgba(229,197,133,.6);
+  border:1px solid rgba(229,197,133,.68);
   background:radial-gradient(120% 120% at 30% 20%,#34529F,#233875 55%,#1A2750);
   box-shadow:inset 0 0 0 2px rgba(11,16,33,.6),inset 0 0 0 3px rgba(229,197,133,.85),0 0 0 1px rgba(229,197,133,.35),0 8px 20px rgba(2,6,18,.55),0 0 24px rgba(142,214,255,.18);
 }
 [data-theme="layla"] .send-btn::before{
-  content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;
-  background:linear-gradient(135deg,#E5C585,#BCE8FF);
-  clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);
-  filter:drop-shadow(0 0 4px rgba(142,214,255,.8));pointer-events:none;
+  content:"";position:absolute;top:2px;right:2px;width:11px;height:11px;
+  background:var(--layla-star-facet) center/contain no-repeat;
+  filter:drop-shadow(0 0 4px rgba(229,197,133,.7));pointer-events:none;
 }
 [data-theme="layla"] .send-btn:hover:not(:disabled){
   transform:translateY(-1px);
@@ -876,9 +929,25 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 }
 [data-theme="layla"] .chip.active .n{background:rgba(8,13,30,.35);color:#F0DFB8}
 [data-theme="layla"] .unread-total{color:#0B1021}
-[data-theme="layla"] .seg button.on{
-  box-shadow:inset 0 0 0 1px rgba(229,197,133,.45),0 3px 10px rgba(0,0,0,.1);
+[data-theme="layla"] .seg{
+  background:rgba(8,15,36,.68);
+  border-color:rgba(212,175,106,.28);
 }
+[data-theme="layla"] .seg button.on{
+  background:linear-gradient(135deg,rgba(212,175,106,.28),rgba(52,82,159,.52));
+  color:#F7E9C6;
+  box-shadow:inset 0 0 0 1px rgba(229,197,133,.5),0 0 16px rgba(142,214,255,.08);
+}
+[data-theme="layla"] .switch{
+  background:rgba(11,20,44,.92);
+  border:1px solid rgba(212,175,106,.3);
+  box-shadow:inset 0 1px 0 rgba(188,232,255,.08);
+}
+[data-theme="layla"] .switch.on{
+  background:linear-gradient(135deg,#D4AF6A,#BCE8FF);
+  box-shadow:0 0 16px rgba(142,214,255,.2),inset 0 1px 0 rgba(255,255,255,.35);
+}
+[data-theme="layla"] .switch.on::after{background:#0B1021;box-shadow:0 1px 4px rgba(2,6,18,.55)}
 
 /* Поля: тёмный сапфир и ледяной фокус */
 [data-theme="layla"] .input,
@@ -909,15 +978,16 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   box-shadow:inset 0 1px 0 rgba(188,232,255,.12),inset 0 -14px 26px rgba(4,8,22,.28),0 8px 20px rgba(2,6,18,.28);
 }
 [data-theme="layla"] .msg:not(.mine) .bubble{
-  background:linear-gradient(160deg,rgba(32,44,86,.96) 0%,#192347 60%,#162040 100%);
-  border-color:rgba(229,197,133,.26);
+  background:linear-gradient(160deg,#202C56 0%,#192347 58%,#141D3C 100%);
+  border:1px solid rgba(212,175,106,.32);
+  box-shadow:inset 0 1px 0 rgba(188,232,255,.14),inset 0 -16px 28px rgba(4,8,22,.34),0 8px 20px rgba(2,6,18,.3);
 }
 [data-theme="layla"] .msg.mine .bubble{
-  background:linear-gradient(160deg,#2C468C 0%,#233875 62%,#1D2E62 100%);
-  border-color:rgba(188,232,255,.3);
+  background:linear-gradient(160deg,#2B4690 0%,#233875 58%,#1B2B5C 100%);
+  border:1px solid rgba(188,232,255,.34);
   border-radius:22px 24px 7px 24px;
   color:#F2F6FF;
-  box-shadow:inset 0 1px 0 rgba(188,232,255,.3),inset 0 -14px 26px rgba(9,16,40,.3),0 10px 24px rgba(2,6,18,.34),0 0 18px rgba(142,214,255,.05);
+  box-shadow:inset 0 1px 0 rgba(188,232,255,.38),inset 0 0 22px rgba(142,214,255,.07),inset 0 -14px 26px rgba(9,16,40,.3),0 10px 24px rgba(2,6,18,.34),0 0 18px rgba(142,214,255,.06);
 }
 [data-theme="layla"] .bubble b{color:inherit}
 [data-theme="layla"] .bubble u{text-decoration-color:rgba(229,197,133,.55)}
@@ -978,7 +1048,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
     linear-gradient(135deg,#070D1E 0%,#0D1734 52%,#17264F 100%);
   border:1px solid rgba(212,175,106,.46);
   box-shadow:0 24px 55px rgba(2,6,18,.5),inset 0 0 0 1px rgba(188,232,255,.06),inset 0 0 70px rgba(142,214,255,.06);
-  padding-bottom:96px;
+  padding-bottom:74px;
 }
 [data-theme="layla"] .hero::before{
   content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
@@ -1119,7 +1189,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 [data-theme="layla"] .search-wrap::before{z-index:4}
 
 @media (max-width:760px){
-  [data-theme="layla"] .hero{padding:20px 18px 96px}
+  [data-theme="layla"] .hero{padding:20px 18px 74px}
   [data-theme="layla"] .hero h1{font-size:23px;gap:10px}
   [data-theme="layla"] .hero p{font-size:14px;max-width:74%;margin-top:6px}
   [data-theme="layla"] .layla-astrolabe{width:78%;right:-8%;top:-8%;height:100%;opacity:.86}
