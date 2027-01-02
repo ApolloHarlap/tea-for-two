@@ -5,17 +5,18 @@
   const STAR_COUNT = STAR_SIZES.length;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
   const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
-  const supportsOrientation = typeof window.DeviceOrientationEvent !== 'undefined';
-  const needsPermission = supportsOrientation && typeof DeviceOrientationEvent.requestPermission === 'function';
+  const M = window.Matter;
+  const supportsMotion = typeof window.DeviceMotionEvent !== 'undefined';
+  const needsMotionPermission = supportsMotion && typeof DeviceMotionEvent.requestPermission === 'function';
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
 
   let hero=null, scene=null, starsBox=null, sphereConst=null;
-  let pends=[], stars=[];
+  let pends=[], stars=[], engine=null, runner=null, walls=[];
   let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0, settleClock=0;
-  let tilt=0, targetTilt=0, orientationSeen=false;
-  let gravX=0, gravY=1;
-  let pointerBound=false, askBound=false, orientationBound=false;
-  let permissionAsked=false, orientationGranted=false;
+  let tilt=0, targetTilt=0, motionSeen=false;
+  let gravX=0, gravY=1, targetGravX=0, targetGravY=1;
+  let pointerBound=false, askBound=false, motionBound=false;
+  let motionPermissionAsked=false, motionGranted=false;
   let resizeObs=null, mainObs=null;
 
   function svgMarkup(){
@@ -143,102 +144,113 @@
       hero.addEventListener('pointerleave', onPointerLeave, {passive:true});
       pointerBound = true;
     }
-    if(orientationGranted){
-      attachOrientation();
-    } else if(supportsOrientation){
-      if(needsPermission){
-        if(!permissionAsked && !askBound){
-          hero.addEventListener('pointerdown', onAsk, {passive:true});
+    if(motionGranted){
+      attachMotion();
+    } else if(supportsMotion){
+      if(needsMotionPermission){
+        if(!motionPermissionAsked && !askBound){
+          document.addEventListener('pointerdown', onAsk, {passive:true});
           askBound = true;
         }
       } else {
-        attachOrientation();
+        attachMotion();
       }
     }
   }
 
   function unbindInput(){
-    if(hero){
-      if(pointerBound){
-        hero.removeEventListener('pointermove', onPointerMove);
-        hero.removeEventListener('pointerleave', onPointerLeave);
-        pointerBound = false;
-      }
-      if(askBound){
-        hero.removeEventListener('pointerdown', onAsk);
-        askBound = false;
-      }
+    if(pointerBound){
+      hero.removeEventListener('pointermove', onPointerMove);
+      hero.removeEventListener('pointerleave', onPointerLeave);
+      pointerBound = false;
     }
-    if(orientationBound){
-      window.removeEventListener('deviceorientation', onOrientation);
-      orientationBound = false;
+    if(askBound){
+      document.removeEventListener('pointerdown', onAsk);
+      askBound = false;
     }
-    orientationSeen = false;
+    if(motionBound){
+      window.removeEventListener('devicemotion', onMotion);
+      motionBound = false;
+    }
+    motionSeen = false;
   }
 
-  function attachOrientation(){
-    if(orientationBound || !supportsOrientation) return;
-    window.addEventListener('deviceorientation', onOrientation, {passive:true});
-    orientationBound = true;
+  function attachMotion(){
+    if(motionBound || !supportsMotion) return;
+    window.addEventListener('devicemotion', onMotion, {passive:true});
+    motionBound = true;
   }
 
-  function setGravity(x, y){
-    const len = Math.hypot(x, y) || 1;
-    const nx = x / len, ny = y / len;
-    if(Math.abs(nx - gravX) > 0.02 || Math.abs(ny - gravY) > 0.02){
+  function setGravityTarget(x, y){
+    const nx = clamp(Number(x) || 0, -0.8, 0.8);
+    const ny = Math.max(0.35, Math.abs(Number(y)) || 0);
+    if(Math.abs(nx - targetGravX) > 0.02 || Math.abs(ny - targetGravY) > 0.02){
       settleClock = 0;
-      for(const s of stars){ s.sleeping = false; s.quiet = 0; }
+      wakeStars();
     }
-    gravX = nx;
-    /* y экрана растёт вниз: вертикальная гравитация всегда тянет к дну. */
-    gravY = Math.abs(ny) || 0.25;
+    targetGravX = nx;
+    targetGravY = ny;
   }
 
   function onAsk(){
-    if(permissionAsked) return;
-    permissionAsked = true;
+    if(motionPermissionAsked) return;
+    motionPermissionAsked = true;
     try{
-      DeviceOrientationEvent.requestPermission().then(r=>{
+      DeviceMotionEvent.requestPermission().then(r=>{
         if(r === 'granted'){
-          orientationGranted = true;
-          attachOrientation();
+          motionGranted = true;
+          attachMotion();
         }
       }).catch(()=>{});
     }catch(e){}
-    if(hero) hero.removeEventListener('pointerdown', onAsk);
-    askBound = false;
+    if(askBound){
+      document.removeEventListener('pointerdown', onAsk);
+      askBound = false;
+    }
   }
 
-  function onOrientation(e){
-    if(e.gamma == null || !isFinite(e.gamma)) return;
-    orientationSeen = true;
-    const beta = Number(e.beta) || 0;
-    const gamma = Number(e.gamma) || 0;
-    targetTilt = clamp(gamma / 28, -1, 1);
-    setGravity(Math.sin(gamma * Math.PI / 180), Math.max(0.25, Math.abs(Math.sin(beta * Math.PI / 180))));
+  function onMotion(e){
+    const a = e.accelerationIncludingGravity;
+    if(!a || !isFinite(a.x) || !isFinite(a.y)) return;
+    motionSeen = true;
+    const ax = Number(a.x) || 0;
+    const ay = Number(a.y) || 0;
+    const gx = Math.abs(ax) < 0.7 ? 0 : clamp(-ax * 0.12, -0.8, 0.8);
+    const gy = Math.max(0.35, -ay * 0.12);
+    setGravityTarget(gx, gy);
+    targetTilt = clamp(gx * 2.4, -1, 1);
   }
 
   function onPointerMove(e){
-    if(orientationSeen || !hero) return;
+    if(motionSeen || !hero) return;
     const r = hero.getBoundingClientRect();
     if(!r.width) return;
     const side = clamp((e.clientX - r.left) / r.width * 2 - 1, -1, 1);
     targetTilt = side;
-    setGravity(side * 0.55, 1);
+    setGravityTarget(side * 0.55, 1);
   }
 
   function onPointerLeave(){
-    if(!orientationSeen){ targetTilt = 0; setGravity(0, 1); }
+    if(!motionSeen){ targetTilt = 0; setGravityTarget(0, 1); }
   }
 
   function resizeScene(){
     if(!starsBox) return;
-    starW = starsBox.clientWidth || 0;
-    starH = starsBox.clientHeight || 0;
-    if(!starW || !starH) return;
+    const nw = starsBox.clientWidth || 0;
+    const nh = starsBox.clientHeight || 0;
+    if(!nw || !nh) return;
+    if(nw === starW && nh === starH) return;
+    starW = nw;
+    starH = nh;
+    if(!engine) return;
+    buildWalls();
     for(const s of stars){
-      s.x = clamp(s.x, s.r, Math.max(s.r, starW - s.r));
-      s.y = clamp(s.y, s.r, Math.max(s.r, starH - s.r));
+      const b = s.body;
+      M.Body.setPosition(b, {
+        x: clamp(b.position.x, s.half, Math.max(s.half, starW - s.half)),
+        y: clamp(b.position.y, s.half, Math.max(s.half, starH - s.half))
+      });
+      M.Sleeping.set(b, false);
     }
   }
 
@@ -254,10 +266,51 @@
     return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width=".65"/><path d="${d}" fill="${inner}" transform="translate(12 12) scale(.58) translate(-12 -12)"/><path d="M12 2.4L12 12L21.6 12M12 21.6L12 12L2.4 12" stroke="rgba(255,255,255,.32)" stroke-width=".45" fill="none"/><circle cx="12" cy="12" r="1.45" fill="#fff" opacity=".78"/></svg>`;
   }
 
-  function seedStars(){
-    if(!starsBox) return;
+  function wakeStars(){
+    if(!M) return;
+    for(const s of stars) M.Sleeping.set(s.body, false);
+  }
+
+  function buildWalls(){
+    if(!engine || !starW || !starH) return;
+    if(walls.length){ M.Composite.remove(engine.world, walls); walls = []; }
+    const t = 48;
+    const opts = { isStatic:true, friction:0.6, restitution:0.1, label:'layla-wall' };
+    walls = [
+      M.Bodies.rectangle(starW / 2, starH + t / 2, starW + t * 2, t, opts),
+      M.Bodies.rectangle(-t / 2, starH / 2, t, starH * 2, opts),
+      M.Bodies.rectangle(starW + t / 2, starH / 2, t, starH * 2, opts),
+      M.Bodies.rectangle(starW / 2, -t / 2, starW + t * 2, t, opts)
+    ];
+    M.Composite.add(engine.world, walls);
+  }
+
+  function destroyPhysics(){
+    if(runner && M) M.Runner.stop(runner);
+    runner = null;
+    if(engine && M){
+      M.Composite.clear(engine.world, false);
+      M.Engine.clear(engine);
+    }
+    engine = null;
+    walls = [];
+    for(const s of stars){ if(s.el && s.el.parentNode) s.el.parentNode.removeChild(s.el); }
+    stars = [];
+  }
+
+  function buildPhysics(){
+    if(!M || !starsBox) return;
+    destroyPhysics();
     starW = starsBox.clientWidth || 0;
     starH = starsBox.clientHeight || 0;
+    if(!starW || !starH) return;
+    engine = M.Engine.create({ enableSleeping:true });
+    engine.gravity.x = gravX;
+    engine.gravity.y = gravY;
+    engine.positionIterations = 8;
+    engine.velocityIterations = 6;
+    runner = M.Runner.create();
+    buildWalls();
     stars = STAR_SIZES.map((size, i) => {
       const el = document.createElement('div');
       el.className = 'layla-star';
@@ -266,103 +319,31 @@
       el.innerHTML = starSVG(i);
       starsBox.appendChild(el);
       const half = size / 2;
-      const r = size * 0.6;
+      const r = size * 0.48;
       const x = clamp(starW / 2 + (Math.random() - 0.5) * starW * 0.3, r, Math.max(r, starW - r));
       const y = starH - r - Math.random() * Math.min(starH * 0.22, 16);
-      return { el, size, half, r, mass: r * r, x, y, vx: 0, vy: 0, angle: Math.random() * Math.PI * 2, spin: 0, sleeping: false, quiet: 0 };
+      const body = M.Bodies.circle(x, y, r, {
+        label:'layla-star',
+        friction:0.6,
+        restitution:0.1,
+        frictionAir:0.08,
+        density:0.001,
+        sleepThreshold:45,
+        slop:0.02
+      });
+      M.Body.setAngle(body, Math.random() * Math.PI * 2);
+      M.Body.setInertia(body, Infinity);
+      body.angularVelocity = 0;
+      return { el, body, size, half, angle:body.angle };
     });
-    for(const s of stars) drawStar(s);
+    M.Composite.add(engine.world, stars.map(s => s.body));
+    syncStars();
   }
 
-  function drawStar(s){
-    s.el.style.transform = 'translate3d(' + (s.x - s.half).toFixed(2) + 'px,' + (s.y - s.half).toFixed(2) + 'px,0) rotate(' + (s.angle * 180 / Math.PI).toFixed(2) + 'deg)';
-  }
-
-  function boundsStars(){
+  function syncStars(){
     for(const s of stars){
-      if(s.x - s.r < 0){ s.x = s.r; if(s.vx < 0) s.vx = -s.vx * 0.32; }
-      else if(s.x + s.r > starW){ s.x = starW - s.r; if(s.vx > 0) s.vx = -s.vx * 0.32; }
-      if(s.y - s.r < 0){ s.y = s.r; if(s.vy < 0) s.vy = -s.vy * 0.2; }
-      else if(s.y + s.r > starH){
-        s.y = starH - s.r;
-        if(s.vy > 0){ s.vy = -s.vy * 0.16; s.vx *= 0.94; s.spin += s.vx * 0.002; }
-        if(Math.abs(s.vy) < 12) s.vy = 0;
-        if(Math.abs(s.vx) < 1.5) s.vx = 0;
-      }
-      if(s.y + s.r > starH - 1 && Math.abs(s.vx) < 1 && Math.abs(s.vy) < 1){
-        s.vx = 0; s.vy = 0; s.spin = 0;
-      }
-    }
-  }
-
-  function collideStars(){
-    for(let pass=0; pass<3; pass++){
-      for(let i=0;i<stars.length;i++){
-        const a = stars[i];
-        for(let j=i+1;j<stars.length;j++){
-          const b = stars[j];
-          const dx = b.x - a.x, dy = b.y - a.y;
-          const min = a.r + b.r;
-          const d2 = dx*dx + dy*dy;
-          if(d2 >= min*min || d2 < 1e-6) continue;
-          const d = Math.sqrt(d2);
-          const nx = dx / d, ny = dy / d;
-          a.sleeping = false; b.sleeping = false; a.quiet = 0; b.quiet = 0;
-          const invA = 1 / a.mass, invB = 1 / b.mass;
-          const overlap = min - d;
-          const corr = Math.max(overlap - 0.01, 0) / (invA + invB);
-          a.x -= nx * corr * invA; a.y -= ny * corr * invA;
-          b.x += nx * corr * invB; b.y += ny * corr * invB;
-          const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
-          const vn = rvx * nx + rvy * ny;
-          if(vn >= 0) continue;
-          const e = 0.18;
-          const jn = -(1 + e) * vn / (invA + invB);
-          a.vx -= jn * nx * invA; a.vy -= jn * ny * invA;
-          b.vx += jn * nx * invB; b.vy += jn * ny * invB;
-          const tx = -ny, ty = nx;
-          const vt = rvx * tx + rvy * ty;
-          const jt = clamp(-vt / (invA + invB), -jn * 0.4, jn * 0.4);
-          a.vx -= jt * tx * invA; a.vy -= jt * ty * invA;
-          b.vx += jt * tx * invB; b.vy += jt * ty * invB;
-          a.spin -= vt * 0.0014; b.spin += vt * 0.0014;
-        }
-      }
-      boundsStars();
-    }
-  }
-
-  function stepStars(dt){
-    if(!stars.length || !starW || !starH) return;
-    if(!stars.some(s => !s.sleeping)) return;
-    const sub = 2;
-    const h = dt / sub;
-    const G = 1350;
-    for(let k=0;k<sub;k++){
-      for(const s of stars){
-        if(s.sleeping) continue;
-        s.vx += gravX * G * h;
-        s.vy += Math.abs(gravY) * G * h;
-        s.vx *= Math.pow(0.995, h * 60);
-        s.vy *= Math.pow(0.995, h * 60);
-        s.x += s.vx * h;
-        s.y += s.vy * h;
-        s.angle += s.spin * h;
-        s.spin *= Math.pow(0.985, h * 60);
-      }
-      collideStars();
-    }
-    if(settleClock > 2.2){
-      for(const s of stars){ s.vx = 0; s.vy = 0; s.spin = 0; s.sleeping = true; }
-    }
-    for(const s of stars){
-      if(!s.sleeping && Math.hypot(s.vx, s.vy) < 7){
-        s.quiet += dt;
-        if(s.quiet > 0.4){ s.vx = 0; s.vy = 0; s.spin = 0; s.sleeping = true; }
-      } else if(!s.sleeping){
-        s.quiet = 0;
-      }
-      drawStar(s);
+      const p = s.body.position;
+      s.el.style.transform = 'translate3d(' + (p.x - s.half).toFixed(2) + 'px,' + (p.y - s.half).toFixed(2) + 'px,0) rotate(' + (s.angle * 180 / Math.PI).toFixed(2) + 'deg)';
     }
   }
 
@@ -372,6 +353,9 @@
     if(!lastTs) lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
+    gravX += (targetGravX - gravX) * Math.min(1, dt * 10);
+    gravY += (targetGravY - gravY) * Math.min(1, dt * 10);
+    if(engine){ engine.gravity.x = gravX; engine.gravity.y = gravY; }
     tilt += (targetTilt - tilt) * Math.min(1, dt * 6.5);
     if(Math.abs(tilt) < 0.0015 && Math.abs(targetTilt) < 0.0015) tilt = 0;
     settleClock += dt;
@@ -394,14 +378,15 @@
       sphereConst.setAttribute('transform', 'rotate(' + sphereAngle.toFixed(2) + ' 340 140)');
     }
 
-    stepStars(dt);
+    syncStars();
     raf = requestAnimationFrame(tick);
   }
 
   function start(){
-    if(running || !scene) return;
+    if(running || !scene || !engine) return;
     running = true;
     lastTs = 0;
+    if(runner) M.Runner.run(runner, engine);
     raf = requestAnimationFrame(tick);
   }
 
@@ -410,6 +395,7 @@
     if(raf) cancelAnimationFrame(raf);
     raf = 0;
     lastTs = 0;
+    if(runner && M) M.Runner.stop(runner);
   }
 
   function mount(){
@@ -436,7 +422,7 @@
     starsBox.className = 'layla-stars';
     starsBox.setAttribute('aria-hidden', 'true');
     hero.appendChild(starsBox);
-    setGravity(0, 1);
+    setGravityTarget(0, 1);
 
     if(typeof ResizeObserver !== 'undefined'){
       resizeObs = new ResizeObserver(() => { if(scene){ resizeScene(); } });
@@ -453,8 +439,8 @@
     }
 
     bindInput();
+    buildPhysics();
     resizeScene();
-    seedStars();
     requestAnimationFrame(() => { if(scene){ resizeScene(); start(); } });
   }
 
@@ -463,12 +449,13 @@
     if(mainObs){ mainObs.disconnect(); mainObs = null; }
     if(resizeObs){ resizeObs.disconnect(); resizeObs = null; }
     unbindInput();
+    destroyPhysics();
     if(starsBox && starsBox.parentNode) starsBox.parentNode.removeChild(starsBox);
     if(scene && scene.parentNode) scene.parentNode.removeChild(scene);
     hero = null; scene = null; starsBox = null; sphereConst = null;
     pends = []; stars = [];
     tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0; settleClock = 0;
-    setGravity(0, 1);
+    targetGravX = 0; targetGravY = 1; gravX = 0; gravY = 1;
   }
 
   function sync(){
