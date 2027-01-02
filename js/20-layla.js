@@ -2,17 +2,16 @@
 /* ============ ЛУННАЯ КОЛЫБЕЛЬ: ЖИВАЯ HERO-СЦЕНА ============ */
 (function(){
   const STAR_SIZES = [13,22,16,19,14,21,17,20,15,22,18,14,16];
-  const STAR_COUNT = STAR_SIZES.length;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
   const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
   const M = window.Matter;
   const supportsMotion = typeof window.DeviceMotionEvent !== 'undefined';
   const needsMotionPermission = supportsMotion && typeof DeviceMotionEvent.requestPermission === 'function';
-  const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
 
   let hero=null, scene=null, starsBox=null, sphereConst=null;
-  let pends=[], stars=[], engine=null, runner=null, walls=[];
-  let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0, settleClock=0;
+  let pends=[], stars=[], engine=null, runner=null, walls=[], obstacles=[];
+  let threadCanvas=null, threadCtx=null;
+  let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0;
   let tilt=0, targetTilt=0, motionSeen=false;
   let gravX=0, gravY=1, targetGravX=0, targetGravY=1;
   let pointerBound=false, askBound=false, motionBound=false;
@@ -94,7 +93,7 @@
 
         <line class="layla-thread" x1="340" y1="60" x2="340" y2="88" stroke="url(#layla-ice)" stroke-width=".7" opacity=".72"/>
 
-        <g class="layla-pend" data-pivot="250 60">
+        <g class="layla-pend" data-pivot="250 60" data-star="250 110">
           <line x1="250" y1="60" x2="250" y2="103" stroke="url(#layla-ice)" stroke-width=".65" opacity=".8"/>
           <circle cx="250" cy="60" r="2.1" fill="#E5C585"/>
           <g transform="translate(250,110)" filter="url(#layla-glow)">
@@ -102,7 +101,7 @@
             <circle r="1.7" fill="#fff" opacity=".8"/>
           </g>
         </g>
-        <g class="layla-pend" data-pivot="430 60">
+        <g class="layla-pend" data-pivot="430 60" data-star="430 150">
           <line x1="430" y1="60" x2="430" y2="143" stroke="url(#layla-ice)" stroke-width=".65" opacity=".72"/>
           <circle cx="430" cy="60" r="2.1" fill="#E5C585"/>
           <g transform="translate(430,150)" filter="url(#layla-glow)">
@@ -182,10 +181,9 @@
   }
 
   function setGravityTarget(x, y){
-    const nx = clamp(Number(x) || 0, -1.0, 1.0);
-    const ny = Math.max(0.7, Math.abs(Number(y)) || 0);
+    const nx = clamp(Number(x) || 0, -1.4, 1.4);
+    const ny = clamp(Number(y) || 0, -1.4, 1.4);
     if(Math.abs(nx - targetGravX) > 0.02 || Math.abs(ny - targetGravY) > 0.02){
-      settleClock = 0;
       wakeStars();
     }
     targetGravX = nx;
@@ -215,8 +213,8 @@
     motionSeen = true;
     const ax = Number(a.x) || 0;
     const ay = Number(a.y) || 0;
-    const gx = Math.abs(ax) < 0.35 ? 0 : clamp(-ax * 0.20, -1.0, 1.0);
-    const gy = Math.max(0.7, -ay * 0.15);
+    const gx = Math.abs(ax) < 0.3 ? 0 : clamp(-ax * 0.28, -1.4, 1.4);
+    const gy = Math.abs(ay) < 0.3 ? 0 : clamp(-ay * 0.28, -1.4, 1.4);
     setGravityTarget(gx, gy);
     targetTilt = clamp(gx * 2.4, -1, 1);
   }
@@ -244,6 +242,9 @@
     starH = nh;
     if(!engine) return;
     buildWalls();
+    buildObstacles();
+    buildPendulums();
+    resizeThreads();
     for(const s of stars){
       const b = s.body;
       M.Body.setPosition(b, {
@@ -269,6 +270,7 @@
   function wakeStars(){
     if(!M) return;
     for(const s of stars) M.Sleeping.set(s.body, false);
+    for(const p of pends) M.Sleeping.set(p.body, false);
   }
 
   function buildWalls(){
@@ -285,6 +287,124 @@
     M.Composite.add(engine.world, walls);
   }
 
+  function buildObstacles(){
+    if(!M || !engine || !hero || !starsBox) return;
+    if(obstacles.length){ M.Composite.remove(engine.world, obstacles); obstacles = []; }
+    const base = starsBox.getBoundingClientRect();
+    const opts = { isStatic:true, friction:0.12, frictionStatic:0.14, restitution:0.16, label:'layla-obstacle' };
+    for(const chip of hero.querySelectorAll('.stat-chip')){
+      const r = chip.getBoundingClientRect();
+      if(r.width < 2 || r.height < 2) continue;
+      obstacles.push(M.Bodies.rectangle(
+        r.left - base.left + r.width / 2,
+        r.top - base.top + r.height / 2,
+        r.width, r.height,
+        Object.assign({}, opts, { chamfer:{ radius:12 } })
+      ));
+    }
+    if(scene){
+      const sphere = scene.querySelector('.layla-sphere');
+      if(sphere){
+        const r = sphere.getBoundingClientRect();
+        if(r.width > 2 && r.height > 2){
+          obstacles.push(M.Bodies.circle(
+            r.left - base.left + r.width / 2,
+            r.top - base.top + r.height / 2,
+            Math.min(r.width, r.height) / 2,
+            opts
+          ));
+        }
+      }
+    }
+    if(obstacles.length) M.Composite.add(engine.world, obstacles);
+  }
+
+  function buildPendulums(){
+    if(!M || !engine || !scene || !starsBox) return;
+    if(pends.length){
+      for(const p of pends) M.Composite.remove(engine.world, [p.body, p.constraint]);
+      pends = [];
+    }
+    const svg = scene.querySelector('.layla-astrolabe');
+    if(!svg) return;
+    const ctm = svg.getScreenCTM();
+    if(!ctm) return;
+    const base = starsBox.getBoundingClientRect();
+    const toStage = (x, y) => {
+      const pt = svg.createSVGPoint();
+      pt.x = x; pt.y = y;
+      const q = pt.matrixTransform(ctm);
+      return { x:q.x - base.left, y:q.y - base.top };
+    };
+    for(const el of scene.querySelectorAll('.layla-pend')){
+      const pv = (el.dataset.pivot || '0 0').split(/\s+/).map(Number);
+      const sv = (el.dataset.star || '0 0').split(/\s+/).map(Number);
+      const anchor = toStage(pv[0], pv[1]);
+      const star = toStage(sv[0], sv[1]);
+      const length = Math.max(8, Math.hypot(star.x - anchor.x, star.y - anchor.y));
+      const body = M.Bodies.circle(star.x, star.y, 7, {
+        label:'layla-pend-star',
+        frictionAir:0.08,
+        friction:0.1,
+        frictionStatic:0.12,
+        restitution:0.2,
+        density:0.001,
+        sleepThreshold:35,
+        slop:0.02
+      });
+      const constraint = M.Constraint.create({
+        pointA:{ x:anchor.x, y:anchor.y },
+        bodyB:body,
+        length,
+        stiffness:0.9,
+        damping:0.08
+      });
+      pends.push({ el, body, constraint, anchor, length, px:pv[0], py:pv[1] });
+      M.Composite.add(engine.world, [body, constraint]);
+    }
+  }
+
+  function resizeThreads(){
+    if(!threadCanvas || !threadCtx || !starW || !starH) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    threadCanvas.width = Math.max(1, Math.round(starW * dpr));
+    threadCanvas.height = Math.max(1, Math.round(starH * dpr));
+    threadCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawThreads(){
+    if(!threadCtx) return;
+    const ctx = threadCtx;
+    ctx.clearRect(0, 0, starW, starH);
+    ctx.lineCap = 'round';
+    for(const p of pends){
+      const b = p.body.position;
+      const grad = ctx.createLinearGradient(p.anchor.x, p.anchor.y, b.x, b.y);
+      grad.addColorStop(0, 'rgba(229,197,133,.78)');
+      grad.addColorStop(0.55, 'rgba(188,232,255,.62)');
+      grad.addColorStop(1, 'rgba(188,232,255,.18)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.anchor.x, p.anchor.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(229,197,133,.9)';
+      ctx.beginPath();
+      ctx.arc(p.anchor.x, p.anchor.y, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function syncPendulums(){
+    for(const p of pends){
+      const b = p.body.position;
+      const angle = Math.atan2(-(b.x - p.anchor.x), b.y - p.anchor.y);
+      p.el.setAttribute('transform', 'rotate(' + (angle * 180 / Math.PI).toFixed(2) + ' ' + p.px + ' ' + p.py + ')');
+    }
+    drawThreads();
+  }
+
   function destroyPhysics(){
     if(runner && M) M.Runner.stop(runner);
     runner = null;
@@ -294,8 +414,11 @@
     }
     engine = null;
     walls = [];
+    obstacles = [];
+    pends = [];
     for(const s of stars){ if(s.el && s.el.parentNode) s.el.parentNode.removeChild(s.el); }
     stars = [];
+    if(threadCtx) threadCtx.clearRect(0, 0, starW, starH);
   }
 
   function buildPhysics(){
@@ -312,6 +435,7 @@
     engine.timing.timeScale = 0.78;
     runner = M.Runner.create();
     buildWalls();
+    buildObstacles();
     stars = STAR_SIZES.map((size, i) => {
       const el = document.createElement('div');
       el.className = 'layla-star';
@@ -339,7 +463,10 @@
       return { el, body, size, half };
     });
     M.Composite.add(engine.world, stars.map(s => s.body));
+    buildPendulums();
+    resizeThreads();
     syncStars();
+    syncPendulums();
   }
 
   function syncStars(){
@@ -360,27 +487,13 @@
     if(engine){ engine.gravity.x = gravX; engine.gravity.y = gravY; }
     tilt += (targetTilt - tilt) * Math.min(1, dt * 6.5);
     if(Math.abs(tilt) < 0.0015 && Math.abs(targetTilt) < 0.0015) tilt = 0;
-    settleClock += dt;
-    const motion = reduceMotion ? 0 : 1;
-    const freeze = settleClock > 2.2 && Math.abs(tilt) < 0.0015;
-
-    for(const p of pends){
-      if(freeze || (Math.abs(p.angle) < 0.0015 && Math.abs(p.vel) < 0.002 && Math.abs(tilt) < 0.0015)){
-        p.angle = 0; p.vel = 0;
-      } else {
-        const acc = -p.k * Math.sin(p.angle) - p.d * p.vel + tilt * 1.05 * motion;
-        p.vel += acc * dt;
-        p.angle = clamp(p.angle + p.vel * dt, -0.62, 0.62);
-      }
-      p.el.setAttribute('transform', 'rotate(' + (p.angle * 180 / Math.PI).toFixed(2) + ' ' + p.px + ' ' + p.py + ')');
-    }
-
     if(sphereConst){
       if(Math.abs(tilt) > 0.0002) sphereAngle += tilt * dt * 18;
       sphereConst.setAttribute('transform', 'rotate(' + sphereAngle.toFixed(2) + ' 340 140)');
     }
 
     syncStars();
+    syncPendulums();
     raf = requestAnimationFrame(tick);
   }
 
@@ -415,15 +528,17 @@
     hero.appendChild(wrap);
     scene = wrap;
     sphereConst = wrap.querySelector('.layla-constellation');
-    pends = Array.from(wrap.querySelectorAll('.layla-pend')).map((el, i) => {
-      const pt = (el.dataset.pivot || '0 0').split(/\s+/).map(Number);
-      return { el, px: pt[0], py: pt[1], angle: 0, vel: 0, k: 2.35 + i * 0.18, d: 3.2 + i * 0.12 };
-    });
+    pends = [];
 
     starsBox = document.createElement('div');
     starsBox.className = 'layla-stars';
     starsBox.setAttribute('aria-hidden', 'true');
     hero.appendChild(starsBox);
+    threadCanvas = document.createElement('canvas');
+    threadCanvas.className = 'layla-threads';
+    threadCanvas.setAttribute('aria-hidden', 'true');
+    starsBox.appendChild(threadCanvas);
+    threadCtx = threadCanvas.getContext('2d');
     setGravityTarget(0, 1);
 
     if(typeof ResizeObserver !== 'undefined'){
@@ -455,8 +570,8 @@
     if(starsBox && starsBox.parentNode) starsBox.parentNode.removeChild(starsBox);
     if(scene && scene.parentNode) scene.parentNode.removeChild(scene);
     hero = null; scene = null; starsBox = null; sphereConst = null;
-    pends = []; stars = [];
-    tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0; settleClock = 0;
+    pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null;
+    tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0;
     targetGravX = 0; targetGravY = 1; gravX = 0; gravY = 1;
   }
 
