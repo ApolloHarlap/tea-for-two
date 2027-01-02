@@ -231,7 +231,7 @@ function countUp(el, to){
 }
 function scrollDecoHTML(){
   return `<div class="scroll-shell" aria-hidden="true">
-    <span class="scroll-rail scroll-rail-top"></span>
+    <span class="scroll-rail scroll-rail-top"><span class="scroll-pendant"></span></span>
     <span class="scroll-rail scroll-rail-bottom"></span>
     <span class="scroll-cap scroll-cap-tl"></span>
     <span class="scroll-cap scroll-cap-tr"></span>
@@ -241,7 +241,6 @@ function scrollDecoHTML(){
     <span class="scroll-fog scroll-fog-bottom"></span>
     <span class="scroll-edge scroll-edge-l"></span>
     <span class="scroll-edge scroll-edge-r"></span>
-    <span class="scroll-pendant"></span>
   </div>`;
 }
 function renderGrid(){

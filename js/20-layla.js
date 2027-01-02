@@ -18,7 +18,7 @@
   let hero=null, scene=null, starsBox=null, sphereConst=null;
   let pends=[], stars=[], engine=null, runner=null, walls=[], obstacles=[];
   let threadCanvas=null, threadCtx=null, threadCanvasBack=null, threadCtxBack=null;
-  let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0;
+  let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0, pendDeg=0;
   let spinVelocity=0, spinAngle=0, spinAxisX=0, spinStarted=false, pendRestTimer=0, pendFrozen=false;
   let tilt=0, targetTilt=0, motionSeen=false;
   let gravX=0, gravY=1, targetGravX=0, targetGravY=1;
@@ -620,6 +620,11 @@
     if(engine){ engine.gravity.x = gravX; engine.gravity.y = gravY; }
     tilt += (targetTilt - tilt) * Math.min(1, dt * 6.5);
     if(Math.abs(tilt) < 0.0015 && Math.abs(targetTilt) < 0.0015) tilt = 0;
+    const nextPendDeg = clamp(tilt * 12, -12, 12);
+    if(Math.abs(nextPendDeg - pendDeg) > 0.05){
+      pendDeg = nextPendDeg;
+      document.documentElement.style.setProperty('--layla-pendulum-deg', pendDeg.toFixed(2) + 'deg');
+    }
     if(spinStarted){
       spinAngle += spinVelocity;
       spinVelocity = Math.max(SPIN_MIN, spinVelocity * SPIN_DECAY);
@@ -691,6 +696,8 @@
     wrap.insertBefore(threadCanvasBack, wrap.querySelector('.layla-astrolabe'));
     threadCtxBack = threadCanvasBack.getContext('2d');
     bindSpin();
+    pendDeg = 0;
+    document.documentElement.style.setProperty('--layla-pendulum-deg', '0deg');
     setGravityTarget(0, 1);
 
     if(typeof ResizeObserver !== 'undefined'){
@@ -724,7 +731,8 @@
     if(scene && scene.parentNode) scene.parentNode.removeChild(scene);
     hero = null; scene = null; starsBox = null; sphereConst = null;
     pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null; threadCanvasBack = null; threadCtxBack = null;
-    tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0;
+    tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0; pendDeg = 0;
+    document.documentElement.style.setProperty('--layla-pendulum-deg', '0deg');
     spinVelocity = 0; spinAngle = 0; spinAxisX = 0; spinStarted = false; pendRestTimer = 0; pendFrozen = false;
     targetGravX = 0; targetGravY = 1; gravX = 0; gravY = 1;
   }
