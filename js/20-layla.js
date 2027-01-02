@@ -10,7 +10,7 @@
 
   let hero=null, scene=null, starsBox=null, sphereConst=null;
   let pends=[], stars=[], engine=null, runner=null, walls=[], obstacles=[];
-  let threadCanvas=null, threadCtx=null;
+  let threadCanvas=null, threadCtx=null, threadCanvasBack=null, threadCtxBack=null;
   let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0;
   let tilt=0, targetTilt=0, motionSeen=false;
   let gravX=0, gravY=1, targetGravX=0, targetGravY=1;
@@ -27,7 +27,7 @@
           <radialGradient id="layla-sphere" cx="36%" cy="27%" r="74%">
             <stop offset="0%" stop-color="#F4FCFF"/>
             <stop offset="29%" stop-color="#BCE8FF"/>
-            <stop offset="72%" stop-color="#8ED6FF"/>
+            <stop offset="72%" stop-color="#7CC4FA"/>
             <stop offset="100%" stop-color="#4D8EC4" stop-opacity=".3"/>
           </radialGradient>
           <linearGradient id="layla-gold" x1="0" y1="0" x2="1" y2="1">
@@ -70,16 +70,16 @@
         </defs>
 
         <g class="layla-hoop" fill="none">
-          <ellipse cx="340" cy="60" rx="132" ry="31" stroke="url(#layla-gold)" stroke-width="2" pathLength="100" stroke-dasharray="21.5 3.5" opacity=".95"/>
-          <ellipse cx="340" cy="57" rx="124" ry="26" stroke="url(#layla-silver)" stroke-width=".9" pathLength="100" stroke-dasharray="21.5 3.5" opacity=".68"/>
-          <path d="M208 60Q340 98 472 60" stroke="url(#layla-gold)" stroke-width=".8" opacity=".4"/>
-          <path d="M208 60Q340 22 472 60" stroke="url(#layla-gold)" stroke-width="1" opacity=".46"/>
-          <path d="M212 55Q340 85 468 55" stroke="url(#layla-silver)" stroke-width=".6" opacity=".3"/>
+          <ellipse cx="340" cy="60" rx="100" ry="24" stroke="url(#layla-gold)" stroke-width="2" pathLength="100" stroke-dasharray="21.5 3.5" opacity=".95"/>
+          <ellipse cx="340" cy="57" rx="92" ry="20" stroke="url(#layla-silver)" stroke-width=".9" pathLength="100" stroke-dasharray="21.5 3.5" opacity=".72"/>
+          <path d="M240 60Q340 91 440 60" stroke="url(#layla-gold)" stroke-width=".8" opacity=".44"/>
+          <path d="M240 60Q340 29 440 60" stroke="url(#layla-gold)" stroke-width="1" opacity=".5"/>
+          <path d="M244 55Q340 78 436 55" stroke="url(#layla-silver)" stroke-width=".6" opacity=".32"/>
           <g fill="#E5C585">
-            <circle cx="208" cy="60" r="2.3"/>
-            <circle cx="472" cy="60" r="2.3"/>
-            <circle cx="340" cy="29" r="1.8"/>
-            <circle cx="340" cy="91" r="1.5" opacity=".6"/>
+            <circle cx="240" cy="60" r="2.3"/>
+            <circle cx="440" cy="60" r="2.3"/>
+            <circle cx="340" cy="36" r="1.8"/>
+            <circle cx="340" cy="84" r="1.5" opacity=".6"/>
           </g>
         </g>
 
@@ -93,20 +93,25 @@
 
         <line class="layla-thread" x1="340" y1="60" x2="340" y2="88" stroke="url(#layla-ice)" stroke-width=".7" opacity=".72"/>
 
-        <g class="layla-pend" data-pivot="250 60" data-star="250 110">
-          <line x1="250" y1="60" x2="250" y2="103" stroke="url(#layla-ice)" stroke-width=".65" opacity=".8"/>
-          <circle cx="250" cy="60" r="2.1" fill="#E5C585"/>
-          <g transform="translate(250,110)" filter="url(#layla-glow)">
-            <path d="M0 -15L3.2 -3.2L15 0L3.2 3.2L0 15L-3.2 3.2L-15 0L-3.2 -3.2Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.85)" stroke-width=".65"/>
-            <circle r="1.7" fill="#fff" opacity=".8"/>
+        <g class="layla-pend" data-pivot="252 72" data-star="252 156" data-depth="back" opacity=".76">
+          <g transform="translate(252 156)" filter="url(#layla-glow)">
+            <path d="M0 -12L2.8 -2.8L12 0L2.8 2.8L0 12L-2.8 2.8L-12 0L-2.8 -2.8Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.82)" stroke-width=".65"/>
+            <path d="M0 -6L1.4 -1.4L6 0L1.4 1.4L0 6L-1.4 1.4L-6 0L-1.4 -1.4Z" fill="rgba(244,252,255,.42)"/>
+            <circle r="1.3" fill="#fff" opacity=".8"/>
           </g>
         </g>
-        <g class="layla-pend" data-pivot="430 60" data-star="430 150">
-          <line x1="430" y1="60" x2="430" y2="143" stroke="url(#layla-ice)" stroke-width=".65" opacity=".72"/>
-          <circle cx="430" cy="60" r="2.1" fill="#E5C585"/>
-          <g transform="translate(430,150)" filter="url(#layla-glow)">
-            <path d="M0 -12L2.6 -2.6L12 0L2.6 2.6L0 12L-2.6 2.6L-12 0L-2.6 -2.6Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.8)" stroke-width=".6"/>
-            <circle r="1.4" fill="#fff" opacity=".8"/>
+        <g class="layla-pend" data-pivot="334 84" data-star="334 188" data-depth="back" opacity=".7">
+          <g transform="translate(334 188)" filter="url(#layla-glow)">
+            <path d="M0 -14L3.1 -3.1L14 0L3.1 3.1L0 14L-3.1 3.1L-14 0L-3.1 -3.1Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.82)" stroke-width=".65"/>
+            <path d="M0 -7L1.6 -1.6L7 0L1.6 1.6L0 7L-1.6 1.6L-7 0L-1.6 -1.6Z" fill="rgba(244,252,255,.4)"/>
+            <circle r="1.5" fill="#fff" opacity=".8"/>
+          </g>
+        </g>
+        <g class="layla-pend" data-pivot="426 72" data-star="426 154" data-depth="back" opacity=".74">
+          <g transform="translate(426 154)" filter="url(#layla-glow)">
+            <path d="M0 -11L2.6 -2.6L11 0L2.6 2.6L0 11L-2.6 2.6L-11 0L-2.6 -2.6Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.8)" stroke-width=".6"/>
+            <path d="M0 -5.5L1.3 -1.3L5.5 0L1.3 1.3L0 5.5L-1.3 1.3L-5.5 0L-1.3 -1.3Z" fill="rgba(244,252,255,.4)"/>
+            <circle r="1.2" fill="#fff" opacity=".8"/>
           </g>
         </g>
 
@@ -132,6 +137,28 @@
             <ellipse cx="320" cy="116" rx="25" ry="9" fill="#fff" opacity=".13" transform="rotate(-28 320 116)"/>
           </g>
           <circle cx="326" cy="116" r="6" fill="#fff" opacity=".18"/>
+        </g>
+
+        <g class="layla-pend" data-pivot="270 43" data-star="270 118" data-depth="front">
+          <g transform="translate(270 118)" filter="url(#layla-glow)">
+            <path d="M0 -12L2.8 -2.8L12 0L2.8 2.8L0 12L-2.8 2.8L-12 0L-2.8 -2.8Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.88)" stroke-width=".65"/>
+            <path d="M0 -6L1.4 -1.4L6 0L1.4 1.4L0 6L-1.4 1.4L-6 0L-1.4 -1.4Z" fill="rgba(244,252,255,.46)"/>
+            <circle r="1.3" fill="#fff" opacity=".84"/>
+          </g>
+        </g>
+        <g class="layla-pend" data-pivot="350 36" data-star="350 96" data-depth="front">
+          <g transform="translate(350 96)" filter="url(#layla-glow)">
+            <path d="M0 -10L2.4 -2.4L10 0L2.4 2.4L0 10L-2.4 2.4L-10 0L-2.4 -2.4Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.86)" stroke-width=".6"/>
+            <path d="M0 -5L1.2 -1.2L5 0L1.2 1.2L0 5L-1.2 1.2L-5 0L-1.2 -1.2Z" fill="rgba(244,252,255,.46)"/>
+            <circle r="1.1" fill="#fff" opacity=".84"/>
+          </g>
+        </g>
+        <g class="layla-pend" data-pivot="414 43" data-star="414 126" data-depth="front">
+          <g transform="translate(414 126)" filter="url(#layla-glow)">
+            <path d="M0 -11L2.6 -2.6L11 0L2.6 2.6L0 11L-2.6 2.6L-11 0L-2.6 -2.6Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.86)" stroke-width=".6"/>
+            <path d="M0 -5.5L1.3 -1.3L5.5 0L1.3 1.3L0 5.5L-1.3 1.3L-5.5 0L-1.3 -1.3Z" fill="rgba(244,252,255,.44)"/>
+            <circle r="1.2" fill="#fff" opacity=".84"/>
+          </g>
         </g>
       </svg>`;
   }
@@ -271,7 +298,7 @@
   function wakeStars(){
     if(!M) return;
     for(const s of stars) M.Sleeping.set(s.body, false);
-    for(const p of pends) M.Sleeping.set(p.body, false);
+    for(const p of pends){ for(const b of p.links) M.Sleeping.set(b, false); }
   }
 
   function buildWalls(){
@@ -323,13 +350,14 @@
   function buildPendulums(){
     if(!M || !engine || !scene || !starsBox) return;
     if(pends.length){
-      for(const p of pends) M.Composite.remove(engine.world, [p.body, p.constraint]);
+      for(const p of pends) M.Composite.remove(engine.world, p.links.concat(p.constraints));
       pends = [];
     }
     const svg = scene.querySelector('.layla-astrolabe');
     if(!svg) return;
     const ctm = svg.getScreenCTM();
     if(!ctm) return;
+    const inv = ctm.inverse();
     const base = starsBox.getBoundingClientRect();
     const toStage = (x, y) => {
       const pt = svg.createSVGPoint();
@@ -342,66 +370,94 @@
       const sv = (el.dataset.star || '0 0').split(/\s+/).map(Number);
       const anchor = toStage(pv[0], pv[1]);
       const star = toStage(sv[0], sv[1]);
-      const length = Math.max(8, Math.hypot(star.x - anchor.x, star.y - anchor.y));
-      const body = M.Bodies.circle(star.x, star.y, 7, {
-        label:'layla-pend-star',
-        frictionAir:0.08,
-        friction:0.1,
-        frictionStatic:0.12,
-        restitution:0.2,
-        density:0.001,
-        sleepThreshold:35,
-        slop:0.02
+      const total = Math.max(12, Math.hypot(star.x - anchor.x, star.y - anchor.y));
+      const segments = 3;
+      const step = total / segments;
+      const links = [];
+      const constraints = [];
+      let prev = null;
+      for(let i = 0; i < segments; i++){
+        const t = (i + 1) / segments;
+        const x = anchor.x + (star.x - anchor.x) * t;
+        const y = anchor.y + (star.y - anchor.y) * t;
+        const body = M.Bodies.circle(x, y, i === segments - 1 ? 5 : 2.2, {
+          label:'layla-pend-link',
+          frictionAir:0.06,
+          density:0.0005,
+          sleepThreshold:30,
+          slop:0.02,
+          collisionFilter:{ mask:0 }
+        });
+        const constraint = i === 0
+          ? M.Constraint.create({ pointA:{ x:anchor.x, y:anchor.y }, bodyB:body, length:step, stiffness:0.25, damping:0.15 })
+          : M.Constraint.create({ bodyA:prev, bodyB:body, length:step, stiffness:0.25, damping:0.15 });
+        links.push(body);
+        constraints.push(constraint);
+        prev = body;
+      }
+      pends.push({
+        el, starEl:el.querySelector('g'), links, constraints, body:links[links.length - 1],
+        anchor, depth:el.dataset.depth || 'front', svg, inv, base
       });
-      const constraint = M.Constraint.create({
-        pointA:{ x:anchor.x, y:anchor.y },
-        bodyB:body,
-        length,
-        stiffness:0.9,
-        damping:0.08
-      });
-      pends.push({ el, body, constraint, anchor, length, px:pv[0], py:pv[1] });
-      M.Composite.add(engine.world, [body, constraint]);
+      M.Composite.add(engine.world, links.concat(constraints));
     }
   }
 
   function resizeThreads(){
-    if(!threadCanvas || !threadCtx || !starW || !starH) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    threadCanvas.width = Math.max(1, Math.round(starW * dpr));
-    threadCanvas.height = Math.max(1, Math.round(starH * dpr));
-    threadCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for(const canvas of [threadCanvas, threadCanvasBack]){
+      if(!canvas || !starW || !starH) continue;
+      canvas.width = Math.max(1, Math.round(starW * dpr));
+      canvas.height = Math.max(1, Math.round(starH * dpr));
+      const ctx = canvas.getContext('2d');
+      if(ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
   }
 
-  function drawThreads(){
-    if(!threadCtx) return;
-    const ctx = threadCtx;
+  function drawThreadsTo(ctx, depth){
+    if(!ctx) return;
     ctx.clearRect(0, 0, starW, starH);
     ctx.lineCap = 'round';
     for(const p of pends){
-      const b = p.body.position;
-      const grad = ctx.createLinearGradient(p.anchor.x, p.anchor.y, b.x, b.y);
-      grad.addColorStop(0, 'rgba(229,197,133,.78)');
-      grad.addColorStop(0.55, 'rgba(188,232,255,.62)');
-      grad.addColorStop(1, 'rgba(188,232,255,.18)');
+      if(p.depth !== depth) continue;
+      const pts = [p.anchor].concat(p.links.map(b => b.position));
+      const end = pts[pts.length - 1];
+      const grad = ctx.createLinearGradient(p.anchor.x, p.anchor.y, end.x, end.y);
+      grad.addColorStop(0, depth === 'back' ? 'rgba(229,197,133,.55)' : 'rgba(229,197,133,.82)');
+      grad.addColorStop(0.55, depth === 'back' ? 'rgba(188,232,255,.42)' : 'rgba(188,232,255,.66)');
+      grad.addColorStop(1, depth === 'back' ? 'rgba(188,232,255,.12)' : 'rgba(188,232,255,.22)');
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = depth === 'back' ? 0.85 : 1.05;
       ctx.beginPath();
       ctx.moveTo(p.anchor.x, p.anchor.y);
-      ctx.lineTo(b.x, b.y);
+      if(pts.length >= 4){
+        const l1 = pts[1], l2 = pts[2];
+        ctx.quadraticCurveTo(l1.x, l1.y, (l1.x + l2.x) / 2, (l1.y + l2.y) / 2);
+        ctx.quadraticCurveTo(l2.x, l2.y, end.x, end.y);
+      } else {
+        ctx.lineTo(end.x, end.y);
+      }
       ctx.stroke();
-      ctx.fillStyle = 'rgba(229,197,133,.9)';
+      ctx.fillStyle = depth === 'back' ? 'rgba(229,197,133,.65)' : 'rgba(229,197,133,.92)';
       ctx.beginPath();
       ctx.arc(p.anchor.x, p.anchor.y, 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
+  function drawThreads(){
+    drawThreadsTo(threadCtxBack, 'back');
+    drawThreadsTo(threadCtx, 'front');
+  }
+
   function syncPendulums(){
     for(const p of pends){
       const b = p.body.position;
-      const angle = Math.atan2(-(b.x - p.anchor.x), b.y - p.anchor.y);
-      p.el.setAttribute('transform', 'rotate(' + (angle * 180 / Math.PI).toFixed(2) + ' ' + p.px + ' ' + p.py + ')');
+      const pt = p.svg.createSVGPoint();
+      pt.x = b.x + p.base.left;
+      pt.y = b.y + p.base.top;
+      const q = pt.matrixTransform(p.inv);
+      if(p.starEl) p.starEl.setAttribute('transform', 'translate(' + q.x.toFixed(2) + ' ' + q.y.toFixed(2) + ')');
     }
     drawThreads();
   }
@@ -420,6 +476,7 @@
     for(const s of stars){ if(s.el && s.el.parentNode) s.el.parentNode.removeChild(s.el); }
     stars = [];
     if(threadCtx) threadCtx.clearRect(0, 0, starW, starH);
+    if(threadCtxBack) threadCtxBack.clearRect(0, 0, starW, starH);
   }
 
   function buildPhysics(){
@@ -540,6 +597,11 @@
     threadCanvas.setAttribute('aria-hidden', 'true');
     starsBox.appendChild(threadCanvas);
     threadCtx = threadCanvas.getContext('2d');
+    threadCanvasBack = document.createElement('canvas');
+    threadCanvasBack.className = 'layla-threads layla-threads-back';
+    threadCanvasBack.setAttribute('aria-hidden', 'true');
+    wrap.insertBefore(threadCanvasBack, wrap.querySelector('.layla-astrolabe'));
+    threadCtxBack = threadCanvasBack.getContext('2d');
     setGravityTarget(0, 1);
 
     if(typeof ResizeObserver !== 'undefined'){
@@ -571,7 +633,7 @@
     if(starsBox && starsBox.parentNode) starsBox.parentNode.removeChild(starsBox);
     if(scene && scene.parentNode) scene.parentNode.removeChild(scene);
     hero = null; scene = null; starsBox = null; sphereConst = null;
-    pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null;
+    pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null; threadCanvasBack = null; threadCtxBack = null;
     tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0;
     targetGravX = 0; targetGravY = 1; gravX = 0; gravY = 1;
   }
