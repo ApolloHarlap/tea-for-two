@@ -923,17 +923,17 @@ renderDrawer=function(){
     box.innerHTML='<div class="switch-row"><span>Звук интерфейса</span><button class="switch" id="hdr-sound-sw" role="switch"></button></div>'+
       '<div class="switch-row" style="margin-top:10px"><span>Тёмная тема</span><button class="switch" id="hdr-theme-sw" role="switch"></button></div>';
     seg.parentNode.appendChild(box);
+    const darkNow=()=>!!themeById(document.documentElement.getAttribute('data-theme')||state.settings.theme).dark;
     const sync=()=>{
       const p=window.__hdr||hdrPick();
       const s=document.getElementById('hdr-sound-sw'), th=document.getElementById('hdr-theme-sw');
       if(s){ const on=!!(p.sound&&p.sound.classList.contains('on')); s.classList.toggle('on',on); s.setAttribute('aria-checked',String(on)); }
-      if(th){ const d=(document.documentElement.getAttribute('data-theme')||prefs.theme||'')==='dark'; th.classList.toggle('on',d); th.setAttribute('aria-checked',String(d)); }
+      if(th){ const d=darkNow(); th.classList.toggle('on',d); th.setAttribute('aria-checked',String(d)); }
     };
     box.querySelector('#hdr-sound-sw').addEventListener('click',()=>{ const p=window.__hdr||hdrPick(); if(p.sound) p.sound.click(); setTimeout(sync,60); });
     box.querySelector('#hdr-theme-sw').addEventListener('click',()=>{
-      const p=window.__hdr||hdrPick(); if(!p.theme) return;
-      const dark=()=> (document.documentElement.getAttribute('data-theme')||prefs.theme||'')==='dark';
-      const want=!dark(); let n=0; while(n<3&&dark()!==want){ p.theme.click(); n++; }
+      const last = themeById(prefs.lastDark || 'night');
+      setTheme(darkNow() ? 'latte' : (last.dark ? last.id : 'night'));
       setTimeout(sync,60);
     });
     sync();

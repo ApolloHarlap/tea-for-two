@@ -136,7 +136,7 @@ document.addEventListener('click', e=>{
     case 'paste-dismiss': ui.pasteText = null; renderPasteHint(); break;
     case 'composer-focus': { const ta = $('#composer-ta'); if(ta){ ta.focus(); ta.scrollIntoView({block:'center', behavior:'smooth'}); } } break;
     case 'identity': identityModal(false); break;
-    case 'theme': setTheme(state.settings.theme==='night'?'latte':'night'); break;
+    case 'theme': cycleTheme(); break;
     case 'sound': toggleSound(); break;
     case 'prompter': togglePrompter(); break;
     case 'close-topic': closeTopic(id||ui.topicId); break;

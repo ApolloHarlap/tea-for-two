@@ -128,7 +128,7 @@ document.addEventListener('mousedown', e=>{
 /* ---------- шапка / футер ---------- */
 function renderHeader(){
   const me = P(identity||'a');
-  const night = state.settings.theme==='night';
+  const th = themeById(state.settings.theme);
   $('#app-header').innerHTML = `
     <button class="logo-btn" data-action="home" title="К альбомам">${LOGO}<span class="logo-name">Чай <em>на двоих</em></span></button>
     <div class="head-spacer"></div>
@@ -136,13 +136,13 @@ function renderHeader(){
       <i class="dot"></i>${icon('cloud',15)}<span>${cloud.client?(cloud.needsLogin?'Облако · вход':(cloud.subscribed?'Облако':'Облако · связь…')):'Локально'}</span>
     </button>
     <button class="icon-btn ${state.settings.sound?'on':''}" data-action="sound" title="${state.settings.sound?'Звук включён — выключить':'Звук выключен — включить'}" aria-pressed="${state.settings.sound}">${icon(state.settings.sound?'vol':'volx',19)}</button>
-    <button class="icon-btn" data-action="theme" title="${night?'Дневной режим «Латте»':'Ночной режим'}">${icon(night?'sun':'moon',19)}</button>
+    <button class="icon-btn" data-action="theme" title="Тема «${esc(th.hint)}» · сменить">${icon(th.icon,19)}</button>
     <button class="icon-btn" data-action="prompter" title="Суфлёр — ИИ-чат по фф">${icon('spark',19)}</button>
     <button class="icon-btn" data-action="settings" title="Настройки, профили, синхронизация">${icon('sliders',19)}</button>
     <button class="id-chip" style="${cvars(me.color)}" data-action="identity" title="Сменить, от чьего лица пишете">
       <span class="ava">${esc(me.emoji)}</span><span class="nm">${esc(me.name)}</span>
     </button>`;
-  document.querySelector('meta[name="theme-color"]').content = night ? '#191014' : '#F4E9DC';
+  document.querySelector('meta[name="theme-color"]').content = th.meta;
 }
 function renderFooter(){
   const n=state.settings.nightly;
@@ -2076,7 +2076,7 @@ function renderDrawer(){
   const scroll = d.querySelector('.drawer-body') ? d.querySelector('.drawer-body').scrollTop : 0;
   const size = new Blob([JSON.stringify({topics:state.topics,messages:state.messages})]).size;
   const pct = Math.min(100, size/(5*1024*1024)*100);
-  const night = state.settings.theme==='night';
+  const curTheme = themeById(state.settings.theme).id;
   const creds = cloud.creds||{url:'',key:''};
   const cInfo = typeof cloudStatusInfo==='function' ? cloudStatusInfo() : {tone:'off', title:'Не подключено'};
   d.innerHTML = `
@@ -2092,8 +2092,7 @@ function renderDrawer(){
       </div>
       <div class="d-section"><h4>${icon('sun',15)} Оформление</h4>
         <div class="seg" id="theme-seg">
-          <button data-th="latte" class="${!night?'on':''}">${icon('sun',15)} Латте</button>
-          <button data-th="night" class="${night?'on':''}">${icon('moon',15)} Ночь</button>
+          ${THEMES.map(t=>`<button data-th="${t.id}" class="${t.id===curTheme?'on':''}" title="${esc(t.hint)}">${icon(t.icon,15)} ${esc(t.label)}</button>`).join('')}
         </div>
         <div class="switch-row" style="margin-top:12px"><span>Звуки событий</span><button class="switch ${state.settings.sound?'on':''}" id="sound-sw" role="switch" aria-checked="${state.settings.sound}"></button></div>
       </div>
@@ -2266,9 +2265,17 @@ function renderDrawer(){
 }
 
 function setTheme(th){
-  state.settings.theme = th;
-  document.documentElement.dataset.theme = th;
-  persist(); renderHeader(); play('ui');
+  const t = themeById(th);
+  state.settings.theme = t.id;
+  document.documentElement.dataset.theme = t.id;
+  if(t.dark) prefs.lastDark = t.id;
+  persist();
+  LS.set(K.prefs, prefs);
+  renderHeader(); play('ui');
+}
+function cycleTheme(){
+  const i = THEMES.findIndex(t => t.id === state.settings.theme);
+  setTheme(THEMES[(i+1) % THEMES.length].id);
 }
 function toggleSound(){
   state.settings.sound = !state.settings.sound;

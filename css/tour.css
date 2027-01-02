@@ -10,6 +10,7 @@
   transition:left .22s ease,top .22s ease,opacity .22s ease;
 }
 [data-theme="night"] .tour-card,.vibe-deep .tour-card{box-shadow:0 24px 64px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.06) inset}
+[data-theme="glacier"] .tour-card{box-shadow:0 24px 64px rgba(0,0,0,.62),0 1px 0 rgba(214,230,240,.1) inset}
 .tc-top{display:flex;align-items:center;gap:8px;flex:none}
 .tc-step{
   display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
