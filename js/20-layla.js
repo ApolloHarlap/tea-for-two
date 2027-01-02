@@ -4,8 +4,9 @@
   const STAR_SIZES = [13,22,16,19,14,21,17,20,15,22,18,14,16];
   const PEND_GRAVITY_SCALE = 0.36;
   const PEND_TILT_SCALE = 0.4;
-  const SPIN_ACCEL = 0.06;
-  const SPIN_MAX = 0.10;
+  const SPIN_ACCEL = 0.16;
+  const SPIN_MAX = 0.24;
+  const SPIN_MIN = 0.045;
   const SPIN_DECAY = 0.985;
   const SPIN_FORCE = 0.000006;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
@@ -18,7 +19,7 @@
   let pends=[], stars=[], engine=null, runner=null, walls=[], obstacles=[];
   let threadCanvas=null, threadCtx=null, threadCanvasBack=null, threadCtxBack=null;
   let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0;
-  let spinVelocity=0, spinAngle=0, spinAxisX=0, pendRestTimer=0, pendFrozen=false;
+  let spinVelocity=0, spinAngle=0, spinAxisX=0, spinStarted=false, pendRestTimer=0, pendFrozen=false;
   let tilt=0, targetTilt=0, motionSeen=false;
   let gravX=0, gravY=1, targetGravX=0, targetGravY=1;
   let pointerBound=false, askBound=false, motionBound=false;
@@ -167,7 +168,7 @@
             <circle r="1.2" fill="#fff" opacity=".84"/>
           </g>
         </g>
-        <ellipse class="layla-spin-hit" cx="340" cy="112" rx="112" ry="88" fill="transparent" pointer-events="all"/>
+        <ellipse class="layla-spin-hit" cx="340" cy="114" rx="104" ry="80" fill="transparent" pointer-events="all"/>
       </svg>`;
   }
 
@@ -189,6 +190,7 @@
   function onCarouselTap(e){
     if(e && e.button) return;
     if(e) e.preventDefault();
+    spinStarted = true;
     spinVelocity = Math.min(SPIN_MAX, spinVelocity + SPIN_ACCEL);
     wakeStars();
   }
@@ -618,10 +620,9 @@
     if(engine){ engine.gravity.x = gravX; engine.gravity.y = gravY; }
     tilt += (targetTilt - tilt) * Math.min(1, dt * 6.5);
     if(Math.abs(tilt) < 0.0015 && Math.abs(targetTilt) < 0.0015) tilt = 0;
-    if(spinVelocity > 0){
+    if(spinStarted){
       spinAngle += spinVelocity;
-      spinVelocity *= SPIN_DECAY;
-      if(spinVelocity < 0.0004) spinVelocity = 0;
+      spinVelocity = Math.max(SPIN_MIN, spinVelocity * SPIN_DECAY);
       pendRestTimer = 0;
     } else {
       pendRestTimer += dt;
@@ -724,7 +725,7 @@
     hero = null; scene = null; starsBox = null; sphereConst = null;
     pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null; threadCanvasBack = null; threadCtxBack = null;
     tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0;
-    spinVelocity = 0; spinAngle = 0; spinAxisX = 0; pendRestTimer = 0; pendFrozen = false;
+    spinVelocity = 0; spinAngle = 0; spinAxisX = 0; spinStarted = false; pendRestTimer = 0; pendFrozen = false;
     targetGravX = 0; targetGravY = 1; gravX = 0; gravY = 1;
   }
 
