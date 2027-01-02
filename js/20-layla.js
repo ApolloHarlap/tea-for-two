@@ -2,6 +2,7 @@
 /* ============ ЛУННАЯ КОЛЫБЕЛЬ: ЖИВАЯ HERO-СЦЕНА ============ */
 (function(){
   const STAR_SIZES = [13,22,16,19,14,21,17,20,15,22,18,14,16];
+  const PEND_GRAVITY_SCALE = 0.36;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
   const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
   const M = window.Matter;
@@ -84,11 +85,11 @@
         </g>
 
         <g class="layla-spindle" filter="url(#layla-glow)" transform="translate(0 2)">
-          <line x1="340" y1="52" x2="340" y2="94" stroke="url(#layla-gold)" stroke-width=".7" opacity=".7"/>
-          <polygon points="340,18 354,50 340,90 326,50" fill="url(#layla-ice)" stroke="rgba(229,197,133,.9)" stroke-width=".8"/>
-          <path d="M340 18L340 90M326 50L340 54L354 50" stroke="rgba(229,197,133,.58)" stroke-width=".55" fill="none"/>
-          <polygon points="340,18 326,50 340,54" fill="#fff" opacity=".3"/>
-          <circle cx="340" cy="18" r="1.6" fill="#EAF9FF"/>
+          <line x1="340" y1="56" x2="340" y2="78" stroke="url(#layla-gold)" stroke-width=".6" opacity=".55"/>
+          <polygon points="340,22 347,40 340,58 333,40" fill="url(#layla-ice)" stroke="rgba(229,197,133,.9)" stroke-width=".6"/>
+          <path d="M340 22L340 58M333 40L340 43L347 40" stroke="rgba(229,197,133,.58)" stroke-width=".45" fill="none"/>
+          <polygon points="340,22 333,40 340,43" fill="#fff" opacity=".3"/>
+          <circle cx="340" cy="22" r="1.2" fill="#EAF9FF"/>
         </g>
 
         <line class="layla-thread" x1="340" y1="60" x2="340" y2="88" stroke="url(#layla-ice)" stroke-width=".7" opacity=".72"/>
@@ -347,6 +348,19 @@
     if(obstacles.length) M.Composite.add(engine.world, obstacles);
   }
 
+  function counterPendulumGravity(){
+    if(!engine || !pends.length) return;
+    const k = 1 - PEND_GRAVITY_SCALE;
+    const gx = engine.gravity.x * engine.gravity.scale * k;
+    const gy = engine.gravity.y * engine.gravity.scale * k;
+    for(const p of pends){
+      for(const b of p.links){
+        b.force.x -= b.mass * gx;
+        b.force.y -= b.mass * gy;
+      }
+    }
+  }
+
   function buildPendulums(){
     if(!M || !engine || !scene || !starsBox) return;
     if(pends.length){
@@ -382,7 +396,7 @@
         const y = anchor.y + (star.y - anchor.y) * t;
         const body = M.Bodies.circle(x, y, i === segments - 1 ? 5 : 2.2, {
           label:'layla-pend-link',
-          frictionAir:0.06,
+          frictionAir:0.25,
           density:0.0005,
           sleepThreshold:30,
           slop:0.02,
@@ -491,6 +505,7 @@
     engine.positionIterations = 8;
     engine.velocityIterations = 6;
     engine.timing.timeScale = 0.78;
+    M.Events.on(engine, 'beforeUpdate', counterPendulumGravity);
     runner = M.Runner.create();
     buildWalls();
     buildObstacles();
