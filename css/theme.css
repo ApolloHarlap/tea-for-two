@@ -38,3 +38,26 @@
   --aurora1:rgba(255,92,151,.13); --aurora2:rgba(47,212,195,.11); --aurora3:rgba(255,180,84,.1);
   --grain-op:.07; --mark:#3A2B14;
 }
+
+/* ============ ПАЛИТРА: лёд и вулканический песок ============ */
+[data-theme="glacier"]{
+  color-scheme:dark;
+  --bg:#121417; --bg2:#181B20;
+  --surface:rgba(28,33,39,.78); --surface2:#1E262E; --overlay:rgba(28,33,39,.92);
+  --scrim:rgba(4,6,9,.72); --headerbg:rgba(18,20,23,.74);
+  --ink:#E6ECF2; --ink2:#A9B8C6; --ink3:#8A99A8;
+  --line:rgba(210,228,240,.14); --line2:rgba(210,228,240,.24);
+  --caramel:#A8C6D8; --caramel2:#D6E6F0; --caramel-soft:rgba(168,198,216,.14);
+  --rose:#A62B3C; --rose-soft:rgba(140,35,50,.24); --rose-ink:#E9A8B3;
+  --teal:#6FA8BF; --teal-soft:rgba(111,168,191,.16); --teal-ink:#A8D2E0;
+  --amber:#D9A05B; --amber-soft:rgba(217,160,91,.15); --amber-ink:#EAC48F;
+  --violet:#9A8BC4; --violet-soft:rgba(154,139,196,.18); --violet-ink:#C6B9E6;
+  --blue:#7FB0D8; --blue-soft:rgba(127,176,216,.14); --blue-ink:#A9CDE8;
+  --green:#6FBF8B; --green-soft:rgba(111,191,139,.14); --green-ink:#9BD8AE;
+  --red:#E06A6A; --red-soft:rgba(224,106,106,.15); --red-ink:#F0A0A0;
+  --shadow:0 12px 32px rgba(0,0,0,.48); --shadow-lg:0 26px 62px rgba(0,0,0,.62);
+  --grad-primary:linear-gradient(120deg,#7A1F2B,#A62B3C);
+  --grad-hero:linear-gradient(115deg,#181B20 0%,#1E262E 46%,#2A1A22 100%);
+  --aurora1:rgba(168,198,216,.11); --aurora2:rgba(111,168,191,.09); --aurora3:rgba(140,35,50,.14);
+  --grain-op:.06; --mark:rgba(168,198,216,.18);
+}

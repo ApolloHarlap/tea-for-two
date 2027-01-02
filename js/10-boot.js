@@ -3,7 +3,8 @@
 function init(){
   loadState();
   ensureWorkTopic();
-  document.documentElement.dataset.theme = state.settings.theme || 'latte';
+  state.settings.theme = themeById(state.settings.theme).id;
+  document.documentElement.dataset.theme = state.settings.theme;
   renderHeader(); renderGallery(); renderFooter();
   const hm=location.hash.match(/^#t=([0-9a-f-]+)$/i);
   if(hm&&topicById(hm[1])) openTopic(hm[1]);

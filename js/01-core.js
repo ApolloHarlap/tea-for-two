@@ -25,7 +25,15 @@ const LS = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
 const K = { data:'tea4two.archive', id:'tea4two.identity', prefs:'tea4two.prefs', cloud:'tea4two.cloud', device:'tea4two.device' };
-const APP_VERSION = '52';
+/* Список тем: единственное место, где перечислены оформления. id совпадает с
+   data-theme и блоком переменных в css/theme.css. */
+const THEMES = [
+  {id:'latte',   label:'Латте', icon:'sun',  dark:false, meta:'#F4E9DC', hint:'Молочный чай'},
+  {id:'night',   label:'Ночь',  icon:'moon', dark:true,  meta:'#191014', hint:'Ночной какао'},
+  {id:'glacier', label:'Лёд',   icon:'ice',  dark:true,  meta:'#121417', hint:'Лёд и рубин'}
+];
+const themeById = id => THEMES.find(t => t.id === id) || THEMES[0];
+const APP_VERSION = '53';
 /* Бот для уведомлений: имя без @ или полная ссылка. Можно оставить пустым и
    вписать ссылку прямо в настройках — она хранится в prefs.tgBot. */
 const TG_BOT = '';
@@ -91,7 +99,8 @@ const IC = {
   eyeOff:'<path d="M3 3l18 18"/><path d="M10.6 5.6A10.9 10.9 0 0112 5.5c6.5 0 10 6.5 10 6.5a17 17 0 01-3.2 4.1M6.5 7.1A17 17 0 002 12s3.5 6.5 10 6.5c1.7 0 3.2-.4 4.5-1.1"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>',
   pilcrow:'<path d="M13 4v16M17 4v16M17 4h-4a4 4 0 000 8h4"/>',
   note:'<path d="M5.5 3.5h9L19 8v12.5H5.5z"/><path d="M14.5 3.5V8H19"/><path d="M8.5 12.5h7M8.5 16h4.5"/>',
-  toc:'<path d="M4 6h16M4 12h10M4 18h14"/>'
+  toc:'<path d="M4 6h16M4 12h10M4 18h14"/>',
+  ice:'<path d="M12 2v20M4 7l16 10M20 7L4 17"/>'
 };
 const icon = (n, s=18, fill=false) =>
   `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${fill?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
