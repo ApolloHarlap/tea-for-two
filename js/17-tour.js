@@ -10,7 +10,7 @@
 const TOUR_KEY = 'tea4two.tour.session';
 const TOUR_DONE_KEY = 'tea4two.tour.done';
 const TOUR_PROMPT_KEY = 'tea4two.tour.prompt';
-const TOUR_RELEASE = '35'; // версия приглашения тура, не кэша
+const TOUR_RELEASE = '51'; // версия приглашения тура, не кэша
 const TOUR_STICKER_ID = 'tour-training-sticker';
 const TOUR_STICKER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <rect width="256" height="256" rx="56" fill="#2A1B24"/>
@@ -290,7 +290,7 @@ function tourRenderFinal(){
   card.className = 'tour-card final';
   card.innerHTML = `<div class="tc-top"><span class="tour-final-badge">${icon('check',14)} Тур пройден!</span></div>
     <h3>Теперь вы знаете всё главное</h3>
-    <p class="tour-final-sub">Шесть шагов — весь цикл темы: от идеи до архива.</p>
+    <p class="tour-final-sub">Семь шагов — весь цикл темы: от идеи до архива.</p>
     <div class="tc-body">
       <div class="tour-cheats">
         <div class="tour-cheat"><span class="tch-ico">${icon('board',14)}</span><span><b>Идеи и Доска</b><span>Широкая колонка карточек, «Показать больше» и переход к тексту.</span></span></div>
@@ -298,6 +298,8 @@ function tourRenderFinal(){
         <div class="tour-cheat"><span class="tch-ico">${icon('image',14)}</span><span><b>Сяохуншу и стикеры</b><span>21 смайл, раздел «Стикеры» и загрузка своих через «+».</span></span></div>
         <div class="tour-cheat"><span class="tch-ico">${icon('search',14)}</span><span><b>Повторы</b><span>Пилюля «Повторы» и удаление лишнего одним нажатием по подсветке.</span></span></div>
         <div class="tour-cheat"><span class="tch-ico">${icon('vibe',14)}</span><span><b>Атмосфера сцен</b><span>Якоря vibe, снегодождь, новогодний вайб и плавная смена погоды.</span></span></div>
+        <div class="tour-cheat"><span class="tch-ico">${icon('dots',14)}</span><span><b>Действия с сообщением</b><span>Внизу три значка, остальное — удержание аватара или правый клик по нему.</span></span></div>
+        <div class="tour-cheat"><span class="tch-ico">${icon('spark',14)}</span><span><b>«Рабочее» — программа</b><span>Служебный чат в галерее: присылаешь картинку — сохраняет стикер и спрашивает подсказку. Команды: «список», «помощь». Это не тема и не полотно.</span></span></div>
         <div class="tour-cheat"><span class="tch-ico">${icon('archive',14)}</span><span><b>Архив</b><span>Закрытие темы и чтение как полотно — полный цикл завершён.</span></span></div>
       </div>
       <div class="tour-final-note">Тренировочная тема, сообщения и стикер удалены. В Supabase ничего не отправлялось, настоящий архив не изменён.</div>
@@ -316,9 +318,11 @@ function tourSync(force){
     Tour.targetEl = el;
     Tour.targetKey = key;
     if(step.id !== 'taut') tourClearToasts();
-    tourPlaceSpot(el);
     if(el) tourScrollTargetIntoView(el);
   }
+  /* Пересчитываем подсветку каждый тик: цель может появиться позже, чем
+     отрисовалась карточка, или уехать вместе со скроллом. */
+  tourPlaceSpot(el);
   if(force) tourRenderCard(); else tourUpdateText();
   tourLayout();
 }
@@ -438,7 +442,9 @@ Tour.steps = [
       return '<p>Ниже в панели — раздел <b>«Стикеры»</b>. Нажмите <b>готовый тренировочный стикер</b>, чтобы отправить его в учебный чат.</p><div class="tc-tip">Кнопка «+» в туре не открывает файлы — библиотека стикеров остаётся нетронутой.</div>';
     },
     done(){
-      return tourMsgs().some(m=>m.sticker && m.image === TOUR_STICKER_URL);
+      /* сравнивать картинку с TOUR_STICKER_URL нельзя: Media перекладывает
+         стикер в idb:… — шаг раньше не закрывался без «Пропустить». */
+      return tourMsgs().some(m=>m.sticker && !!m.image);
     },
     skip(){ tourEnsureChat(); }
   },
@@ -486,10 +492,10 @@ Tour.steps = [
       if(typeof closeTautPanel==='function') closeTautPanel();
       tourEnsureChat();
       tourSeedScenario();
-      Tour.sceneScrollStart = null;
       const ta = document.getElementById('composer-ta');
       if(ta && ta.value){ ta.value=''; ta.dispatchEvent(new Event('input',{bubbles:true})); }
       tourScrollTo(0);
+      Tour.sceneScrollStart = window.scrollY;
     },
     target(){
       const msgs = tourMsgs(); if(!msgs.length) return null;
@@ -517,26 +523,55 @@ Tour.steps = [
           : '<p>Для нижнего сообщения выберите <b>«Новогодний вайб»</b> и сохраните сцену.</p>';
       }
       if(!tourHasVibe(first, 'rain+snow')){
-        return '<p>В учебный чат добавлены сообщения. У <b>первого сообщения</b> откройте меню действий и выберите <b>«Атмосфера сцены»</b> → <b>«Снегодождь»</b>.</p>';
+        return '<p>В учебный чат добавлены сообщения. У <b>первого сообщения</b> нажмите <b>значок атмосферы</b> (искры под пузырём) → пресет <b>«Снегодождь»</b>.</p>';
       }
       if(!tourHasVibe(last, 'snow+lights')){
-        return '<p>Теперь у <b>нижнего сообщения</b> откройте <b>«Атмосфера сцены»</b> и повесьте <b>«Новогодний вайб»</b>.</p>';
+        return '<p>Теперь у <b>нижнего сообщения</b> нажмите тот же <b>значок атмосферы</b> и повесьте <b>«Новогодний вайб»</b>.</p>';
       }
       return '<p>Оба якоря на месте. <b>Пролистайте чат</b> — погода плавно сменится. Или откройте «⋯» → <b>«Читать как полотно»</b>.</p>';
     },
     done(){
       const msgs = tourMsgs(); if(msgs.length < 2) return false;
       const first = msgs[0], last = msgs[msgs.length-1];
-      const both = tourHasVibe(first, 'rain+snow') && tourHasVibe(last, 'snow+lights');
-      if(!both){ Tour.sceneScrollStart = null; return false; }
-      if(Tour.sceneScrollStart == null){ Tour.sceneScrollStart = window.scrollY; return false; }
-      return !!ui.reader || Math.abs(window.scrollY - Tour.sceneScrollStart) > 80;
+      if(!(tourHasVibe(first, 'rain+snow') && tourHasVibe(last, 'snow+lights'))) return false;
+      if(ui.reader) return true;
+      /* Листать можно в любую сторону — раньше шаг требовал прокрутки уже
+         после обоих якорей и на телефоне упирался в низ страницы. */
+      if(Math.abs(window.scrollY - (Tour.sceneScrollStart || 0)) > 80) return true;
+      return document.documentElement.scrollHeight <= window.innerHeight + 40;
     },
     skip(){ tourEnsureChat(); }
   },
   {
+    id:'msgmenu', icon:'dots', title:'Действия с сообщением',
+    onEnter(){
+      closeTopicSheet();
+      tourEnsureChat();
+      tourSeedScenario();
+      if(typeof closeMenu === 'function') closeMenu();
+      tourScrollTo(0);
+    },
+    target(){
+      const menu = tourVisible('.menu');
+      if(menu) return menu;
+      const msgs = tourMsgs(); if(!msgs.length) return null;
+      const id = Tour.firstMsgId || msgs[0].id;
+      return tourVisible(`#msg-list .msg[data-id="${esc(id)}"] .ava`) || tourVisible('#msg-list .msg .ava');
+    },
+    text(){
+      return '<p>У сообщения снизу всего три значка: сердечко, ответ и атмосфера. Остальное спрятано, чтобы не мешать читать.</p>'
+        + '<p><b>Нажмите и удерживайте палец</b> на аватаре сообщения — круглом значке слева от пузыря. Через полсекунды откроется меню: скопировать, редактировать, «мимо полотна», пинборд, удалить.</p>'
+        + '<div class="tc-tip">На компьютере то же самое — правый клик по аватару. Короткий тап по аватару показывает переписку только этого автора.</div>';
+    },
+    done(){ return !!document.querySelector('.menu'); },
+    skip(){ if(typeof closeMenu === 'function') closeMenu(); tourEnsureChat(); }
+  },
+  {
     id:'archive', icon:'archive', title:'Архивация',
-    onEnter(){ tourEnsureChat(); },
+    onEnter(){
+      if(typeof closeMenu === 'function') closeMenu();
+      tourEnsureChat();
+    },
     target(){
       const sheet = document.getElementById('topic-sheet');
       if(sheet && sheet.classList.contains('show')){
@@ -705,13 +740,14 @@ function tourInviteRender(){
   root.innerHTML = `<div class="scrim" data-scrim><div class="dialog tour-invite" role="dialog" aria-modal="true" aria-labelledby="tour-invite-title">
     <div class="dlg-head"><span class="tour-invite-ico">${icon('spark',18)}</span><h3 id="tour-invite-title">Что нового?</h3><button class="icon-btn" type="button" data-tour-invite-close aria-label="Закрыть">${icon('x',18)}</button></div>
     <div class="dlg-body">
-      <p style="color:var(--ink2);font-weight:600;margin:0 0 10px">В «Чае на двоих» появился <b>интерактивный тур из шести шагов</b>: можно всё потрогать своими руками, не трогая настоящий архив.</p>
+      <p style="color:var(--ink2);font-weight:600;margin:0 0 10px">В «Чае на двоих» есть <b>интерактивный тур из семи шагов</b>: всё можно потрогать своими руками, не трогая настоящий архив.</p>
       <div class="tour-invite-steps">
         <span class="tour-invite-step">${icon('board',12)} Идеи и Доска</span>
         <span class="tour-invite-step">${icon('menu',12)} Единое меню</span>
         <span class="tour-invite-step">${icon('image',12)} Смайлы и стикеры</span>
         <span class="tour-invite-step">${icon('search',12)} Повторы</span>
         <span class="tour-invite-step">${icon('vibe',12)} Атмосфера</span>
+        <span class="tour-invite-step">${icon('dots',12)} Действия</span>
         <span class="tour-invite-step">${icon('archive',12)} Архив</span>
       </div>
       <div class="d-note">Тур идёт в локальной песочнице: тема, сообщения и стикер удалятся при выходе. Настоящий архив и Supabase не затрагиваются.</div>
@@ -741,7 +777,7 @@ renderDrawer = function(){
   sec.className = 'd-section';
   sec.innerHTML = `<h4>${icon('spark',15)} Обучение</h4>
     <button type="button" class="btn btn-primary tour-launch" data-tour-start>${icon('spark',16)} Интерактивный тур: что нового</button>
-    <div class="d-note">Шесть шагов в песочнице: идеи, меню, смайлы и стикеры, повторы, атмосфера, архив. Настоящий архив и облако не затрагиваются.</div>`;
+    <div class="d-note">Семь шагов в песочнице: идеи, меню, смайлы и стикеры, повторы, атмосфера, действия с сообщением, архив. Настоящий архив и облако не затрагиваются. Отдельная карточка — про «Рабочее», чат с программой.</div>`;
   body.insertBefore(sec, body.firstChild);
 };
 const _tourOpenHelp = openHelp;
@@ -751,7 +787,7 @@ openHelp = function(){
   if(!body || body.querySelector('[data-tour-start]')) return;
   const cta = document.createElement('div');
   cta.className = 'tour-help-cta';
-  cta.innerHTML = `<div class="thc-txt"><b>Интерактивный тур: что нового</b><span>Пройдите шесть шагов своими руками в безопасной песочнице.</span></div><button type="button" class="btn btn-primary btn-sm" data-tour-start>${icon('spark',15)} Начать тур</button>`;
+  cta.innerHTML = `<div class="thc-txt"><b>Интерактивный тур: что нового</b><span>Пройдите семь шагов своими руками в безопасной песочнице.</span></div><button type="button" class="btn btn-primary btn-sm" data-tour-start>${icon('spark',15)} Начать тур</button>`;
   body.insertBefore(cta, body.firstChild);
 };
 

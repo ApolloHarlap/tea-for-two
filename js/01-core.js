@@ -25,7 +25,7 @@ const LS = {
   del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
 const K = { data:'tea4two.archive', id:'tea4two.identity', prefs:'tea4two.prefs', cloud:'tea4two.cloud', device:'tea4two.device' };
-const APP_VERSION = '51';
+const APP_VERSION = '52';
 /* Бот для уведомлений: имя без @ или полная ссылка. Можно оставить пустым и
    вписать ссылку прямо в настройках — она хранится в prefs.tgBot. */
 const TG_BOT = '';
