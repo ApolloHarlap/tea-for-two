@@ -30,11 +30,11 @@ const K = { data:'tea4two.archive', id:'tea4two.identity', prefs:'tea4two.prefs'
 const THEMES = [
   {id:'latte',   label:'Латте', icon:'sun',  dark:false, meta:'#F4E9DC', hint:'Молочный чай'},
   {id:'night',   label:'Ночь',  icon:'moon', dark:true,  meta:'#191014', hint:'Ночной какао'},
-  {id:'glacier', label:'Лёд',   icon:'ice',  dark:true,  meta:'#121417', hint:'Лёд и рубин'},
+  {id:'glacier', label:'Лёд',   icon:'ice',  dark:true,  meta:'#101317', hint:'Лёд и рубин'},
   {id:'layla',   label:'Луна',  icon:'star4',dark:true,  meta:'#0B1021', hint:'Лунная колыбель'}
 ];
 const themeById = id => THEMES.find(t => t.id === id) || THEMES[0];
-const APP_VERSION = '77';
+const APP_VERSION = '78';
 /* Бот для уведомлений: имя без @ или полная ссылка. Можно оставить пустым и
    вписать ссылку прямо в настройках — она хранится в prefs.tgBot. */
 const TG_BOT = '';

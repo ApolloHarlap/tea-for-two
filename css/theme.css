@@ -42,11 +42,11 @@
 /* ============ ПАЛИТРА: лёд и вулканический песок ============ */
 [data-theme="glacier"]{
   color-scheme:dark;
-  --bg:#121417; --bg2:#181B20;
-  --surface:rgba(28,33,39,.78); --surface2:#1E262E; --overlay:rgba(28,33,39,.92);
-  --scrim:rgba(4,6,9,.72); --headerbg:rgba(18,20,23,.74);
-  --ink:#E6ECF2; --ink2:#A9B8C6; --ink3:#8A99A8;
-  --line:rgba(210,228,240,.14); --line2:rgba(210,228,240,.24);
+  --bg:#101317; --bg2:#151C21;
+  --surface:rgba(26,33,39,.78); --surface2:#1B242B; --overlay:rgba(24,31,37,.94);
+  --scrim:rgba(3,6,8,.76); --headerbg:rgba(13,18,22,.82);
+  --ink:#E9F0F5; --ink2:#A9BCC8; --ink3:#879AA6;
+  --line:rgba(210,228,240,.16); --line2:rgba(210,228,240,.28);
   --caramel:#A8C6D8; --caramel2:#D6E6F0; --caramel-soft:rgba(168,198,216,.14);
   --rose:#A62B3C; --rose-soft:rgba(140,35,50,.24); --rose-ink:#E9A8B3;
   --teal:#6FA8BF; --teal-soft:rgba(111,168,191,.16); --teal-ink:#A8D2E0;
@@ -55,11 +55,11 @@
   --blue:#7FB0D8; --blue-soft:rgba(127,176,216,.14); --blue-ink:#A9CDE8;
   --green:#6FBF8B; --green-soft:rgba(111,191,139,.14); --green-ink:#9BD8AE;
   --red:#E06A6A; --red-soft:rgba(224,106,106,.15); --red-ink:#F0A0A0;
-  --shadow:0 12px 32px rgba(0,0,0,.48); --shadow-lg:0 26px 62px rgba(0,0,0,.62);
-  --grad-primary:linear-gradient(120deg,#7A1F2B,#A62B3C);
-  --grad-hero:linear-gradient(115deg,#181B20 0%,#1E262E 46%,#2A1A22 100%);
-  --aurora1:rgba(168,198,216,.11); --aurora2:rgba(111,168,191,.09); --aurora3:rgba(140,35,50,.14);
-  --grain-op:.06; --mark:rgba(168,198,216,.18);
+  --shadow:0 12px 32px rgba(0,0,0,.5); --shadow-lg:0 26px 62px rgba(0,0,0,.66);
+  --grad-primary:linear-gradient(135deg,#962435 0%,#7A1F2B 62%,#611722 100%);
+  --grad-hero:linear-gradient(155deg,#0B1215 0%,#101A1E 48%,#17272E 100%);
+  --aurora1:rgba(168,198,216,.12); --aurora2:rgba(111,168,191,.10); --aurora3:rgba(140,35,50,.12);
+  --grain-op:.09; --mark:rgba(168,198,216,.18);
 }
 
 /* ============ ПАЛИТРА: лунная колыбель ============ */
