@@ -582,6 +582,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 
 /* ============ ТЕМА «ЛУННАЯ КОЛЫБЕЛЬ» ============ */
 /* Синий бархат и сапфировое стекло */
+:root[data-theme="layla"]{--layla-star-facet:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cdefs%3E%3CradialGradient%20id%3D%22b%22%20cx%3D%2240%25%22%20cy%3D%2235%25%22%20r%3D%2265%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f7dc88%22%2F%3E%3Cstop%20offset%3D%2245%25%22%20stop-color%3D%22%23c9933b%22%2F%3E%3Cstop%20offset%3D%2285%25%22%20stop-color%3D%22%237c5116%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234e3008%22%2F%3E%3C%2FradialGradient%3E%3ClinearGradient%20id%3D%22l%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%220%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fff8d6%22%20stop-opacity%3D%22.9%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23d49b3b%22%20stop-opacity%3D%22.1%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22d%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%220%25%22%20y2%3D%22100%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%238c5814%22%20stop-opacity%3D%22.4%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23361e03%22%20stop-opacity%3D%22.9%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cg%3E%3Cpolygon%20points%3D%2250%2C3%2050%2C50%2040%2C40%22%20fill%3D%22url%28%23l%29%22%2F%3E%3Cpolygon%20points%3D%2250%2C3%2060%2C40%2050%2C50%22%20fill%3D%22url%28%23b%29%22%2F%3E%3Cpolygon%20points%3D%2297%2C50%2050%2C50%2060%2C40%22%20fill%3D%22%23e6b450%22%2F%3E%3Cpolygon%20points%3D%2297%2C50%2060%2C60%2050%2C50%22%20fill%3D%22url%28%23d%29%22%2F%3E%3Cpolygon%20points%3D%2250%2C97%2050%2C50%2060%2C60%22%20fill%3D%22url%28%23d%29%22%2F%3E%3Cpolygon%20points%3D%2250%2C97%2040%2C60%2050%2C50%22%20fill%3D%22%23b57b24%22%2F%3E%3Cpolygon%20points%3D%223%2C50%2050%2C50%2040%2C60%22%20fill%3D%22%23c98e32%22%2F%3E%3Cpolygon%20points%3D%223%2C50%2040%2C40%2050%2C50%22%20fill%3D%22url%28%23l%29%22%2F%3E%3Cpath%20d%3D%22M50%208L50%2092M8%2050L92%2050%22%20stroke%3D%22%23fff5cc%22%20stroke-width%3D%221.5%22%20stroke-opacity%3D%22.75%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
 [data-theme="layla"] .card,
 [data-theme="layla"] .dialog,
 [data-theme="layla"] .drawer,
@@ -663,7 +664,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 [data-theme="layla"] .card>.cover::after{
   content:"";position:absolute;z-index:2;left:24%;top:0;width:18px;height:106px;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z' fill='%23E5C585'/%3E%3C/svg%3E") no-repeat center 88px/13px 13px,
+    var(--layla-star-facet) no-repeat center 88px/13px 13px,
     linear-gradient(to bottom,rgba(229,197,133,.55),rgba(229,197,133,.08)) no-repeat center top/1px 86px;
   opacity:.9;pointer-events:none;transition:opacity .35s;
 }
@@ -723,9 +724,8 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   border-radius:1px;box-shadow:inset 0 0 0 1px rgba(188,232,255,.04);
 }
 [data-theme="layla"] .scroll-corner{
-  position:absolute;width:7px;height:7px;z-index:3;pointer-events:none;
-  background:linear-gradient(135deg,#FFF4D6 0%,#E5C585 35%,#D4AF6A 65%,#8A5A2B 100%);
-  clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+  position:absolute;width:8px;height:8px;z-index:3;pointer-events:none;
+  background:var(--layla-star-facet) center/contain no-repeat;
   filter:drop-shadow(0 0 3px rgba(229,197,133,.55));
 }
 [data-theme="layla"] .scroll-corner-tl{left:4px;top:4px}
@@ -744,9 +744,8 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   background:linear-gradient(to bottom,rgba(229,197,133,.9),rgba(212,175,106,.12));
 }
 [data-theme="layla"] .scroll-pendant::before{
-  content:"";position:absolute;left:-4.5px;bottom:-7px;width:9px;height:9px;
-  background:linear-gradient(135deg,#FFF4D6 0%,#E5C585 35%,#D4AF6A 62%,#8A5A2B 100%);
-  clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+  content:"";position:absolute;left:-5px;bottom:-8px;width:11px;height:11px;
+  background:var(--layla-star-facet) center/contain no-repeat;
   filter:drop-shadow(0 0 4px rgba(229,197,133,.6));
 }
 [data-theme="layla"] .scroll-pendant::after{
@@ -1052,17 +1051,14 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   position:absolute;inset:0;z-index:1;
   overflow:hidden;pointer-events:none;background:none;border:0;
 }
+[data-theme="layla"] .layla-stars-canvas{
+  position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;
+}
 [data-theme="layla"] .layla-threads{
   position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;
 }
 [data-theme="layla"] .layla-threads-back{z-index:0}
 [data-theme="layla"] .layla-pend>line{display:none}
-[data-theme="layla"] .layla-star{
-  position:absolute;left:0;top:0;display:block;
-  transform-origin:50% 50%;will-change:transform;opacity:.96;
-  filter:drop-shadow(0 0 4px rgba(142,214,255,.5)) drop-shadow(0 0 9px rgba(229,197,133,.2));
-}
-[data-theme="layla"] .layla-star svg{display:block;width:100%;height:100%;overflow:visible}
 
 /* Лёгкое стекло статистики: сквозь него видно туман и кристаллы */
 [data-theme="layla"] .hero .stat-chip{

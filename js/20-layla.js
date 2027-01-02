@@ -2,6 +2,9 @@
 /* ============ ЛУННАЯ КОЛЫБЕЛЬ: ЖИВАЯ HERO-СЦЕНА ============ */
 (function(){
   const STAR_SIZES = [13,22,16,19,14,21,17,20,15,22,18,14,16];
+  const STAR_SPRITE_SIZE = 96;
+  const STAR_SPRITE_PENDING = {};
+  const starSprites = {};
   const PEND_GRAVITY_SCALE = 0.36;
   const PEND_TILT_SCALE = 0.4;
   const SPIN_ACCEL = 0.16;
@@ -18,6 +21,7 @@
   let hero=null, scene=null, starsBox=null, sphereConst=null;
   let pends=[], stars=[], engine=null, runner=null, walls=[], obstacles=[];
   let threadCanvas=null, threadCtx=null, threadCanvasBack=null, threadCtxBack=null;
+  let starCanvas=null, starCtx=null;
   let raf=0, running=false, lastTs=0, starW=0, starH=0, sphereAngle=0, pendDeg=0;
   let spinVelocity=0, spinAngle=0, spinAxisX=0, spinStarted=false, pendRestTimer=0, pendFrozen=false;
   let tilt=0, targetTilt=0, motionSeen=false;
@@ -25,6 +29,118 @@
   let pointerBound=false, askBound=false, motionBound=false;
   let motionPermissionAsked=false, motionGranted=false;
   let resizeObs=null, mainObs=null, astrolabeEl=null;
+
+  const STAR_PALETTES = {
+    gold: {
+      base:['#f7dc88','#c9933b','#7c5116','#4e3008'],
+      highlight:['#fffbe6','#ffe082','#b87d28'],
+      shadow:['#3a2104','#2b1702'],
+      facetLight:['#fff8d6','#d49b3b'],
+      facetDark:['#8c5814','#361e03'],
+      rib:'#fff5cc', edge1:'#e6b450', edge2:'#b57b24', edge3:'#c98e32',
+      bulb:['#ffffff','#ffe28a','#a86e1d']
+    },
+    ice: {
+      base:['#f4fdff','#bce8ff','#5aa9e6','#1e4d7b'],
+      highlight:['#ffffff','#d6f3ff','#5aa9e6'],
+      shadow:['#2c5e86','#12324d'],
+      facetLight:['#f4fdff','#7cc4fa'],
+      facetDark:['#3f7fae','#12324d'],
+      rib:'#eaf9ff', edge1:'#7cc4fa', edge2:'#3f7fae', edge3:'#6aaed6',
+      bulb:['#ffffff','#d6f3ff','#5aa9e6']
+    }
+  };
+
+  function starSpriteSVG(kind, tint){
+    const p = STAR_PALETTES[tint] || STAR_PALETTES.gold;
+    const defs = `<defs>
+      <radialGradient id="base" cx="40%" cy="35%" r="65%">
+        <stop offset="0%" stop-color="${p.base[0]}"/>
+        <stop offset="45%" stop-color="${p.base[1]}"/>
+        <stop offset="85%" stop-color="${p.base[2]}"/>
+        <stop offset="100%" stop-color="${p.base[3]}"/>
+      </radialGradient>
+      <linearGradient id="highlight" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="${p.highlight[0]}" stop-opacity=".95"/>
+        <stop offset="35%" stop-color="${p.highlight[1]}" stop-opacity=".5"/>
+        <stop offset="70%" stop-color="${p.highlight[2]}" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="shadow" x1="20%" y1="20%" x2="90%" y2="90%">
+        <stop offset="40%" stop-color="${p.shadow[0]}" stop-opacity="0"/>
+        <stop offset="100%" stop-color="${p.shadow[1]}" stop-opacity=".85"/>
+      </linearGradient>
+      <linearGradient id="facet-light" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="${p.facetLight[0]}" stop-opacity=".9"/>
+        <stop offset="100%" stop-color="${p.facetLight[1]}" stop-opacity=".1"/>
+      </linearGradient>
+      <linearGradient id="facet-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="${p.facetDark[0]}" stop-opacity=".4"/>
+        <stop offset="100%" stop-color="${p.facetDark[1]}" stop-opacity=".9"/>
+      </linearGradient>
+      <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+      <filter id="drop" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#050814" flood-opacity=".6"/></filter>
+    </defs>`;
+    if(kind === 'bulb'){
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="96" height="96">
+        ${defs}
+        <defs>
+          <clipPath id="clip"><path d="M50 2 C54 36,64 46,98 50 C64 54,54 64,50 98 C46 64,36 54,2 50 C36 46,46 36,50 2 Z"/></clipPath>
+          <radialGradient id="bulb" cx="42%" cy="42%" r="32%">
+            <stop offset="0%" stop-color="${p.bulb[0]}" stop-opacity=".95"/>
+            <stop offset="40%" stop-color="${p.bulb[1]}" stop-opacity=".65"/>
+            <stop offset="100%" stop-color="${p.bulb[2]}" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <g clip-path="url(#clip)" filter="url(#drop)">
+          <rect width="100" height="100" fill="url(#base)"/>
+          <circle cx="48" cy="48" r="24" fill="url(#bulb)" filter="url(#glow)"/>
+          <path d="M50 5 L50 95 M5 50 L95 50" stroke="${p.rib}" stroke-width="2" stroke-opacity=".5" filter="url(#glow)"/>
+          <rect width="100" height="100" fill="url(#shadow)"/>
+        </g>
+      </svg>`;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="96" height="96">
+      ${defs}
+      <g filter="url(#drop)">
+        <polygon points="50,3 50,50 40,40" fill="url(#facet-light)"/>
+        <polygon points="50,3 60,40 50,50" fill="url(#base)"/>
+        <polygon points="97,50 50,50 60,40" fill="${p.edge1}"/>
+        <polygon points="97,50 60,60 50,50" fill="url(#facet-dark)"/>
+        <polygon points="50,97 50,50 60,60" fill="url(#facet-dark)"/>
+        <polygon points="50,97 40,60 50,50" fill="${p.edge2}"/>
+        <polygon points="3,50 50,50 40,60" fill="${p.edge3}"/>
+        <polygon points="3,50 40,40 50,50" fill="url(#facet-light)"/>
+        <path d="M50 8 L50 92 M8 50 L92 50" stroke="${p.rib}" stroke-width="1.5" stroke-opacity=".75" filter="url(#glow)"/>
+      </g>
+    </svg>`;
+  }
+
+  function initStarSprites(){
+    for(const kind of ['bulb','facet']){
+      for(const tint of ['gold','ice']){
+        const key = kind + '-' + tint;
+        if(starSprites[key] || STAR_SPRITE_PENDING[key]) continue;
+        STAR_SPRITE_PENDING[key] = true;
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = STAR_SPRITE_SIZE;
+          c.height = STAR_SPRITE_SIZE;
+          const g = c.getContext('2d');
+          if(g){
+            g.clearRect(0, 0, STAR_SPRITE_SIZE, STAR_SPRITE_SIZE);
+            g.drawImage(img, 0, 0, STAR_SPRITE_SIZE, STAR_SPRITE_SIZE);
+            starSprites[key] = c;
+          }
+          delete STAR_SPRITE_PENDING[key];
+          if(running) drawStars();
+        };
+        img.onerror = () => { delete STAR_SPRITE_PENDING[key]; };
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(starSpriteSVG(kind, tint));
+      }
+    }
+  }
 
   function svgMarkup(){
     return `
@@ -309,18 +425,6 @@
     }
   }
 
-  function starSVG(i){
-    const five = i % 2 === 0;
-    const gold = i % 5 === 0;
-    const d5 = 'M12 1.3 14.9 8.5 22.6 9.2 16.7 14.1 18.5 21.6 12 17.4 5.5 21.6 7.3 14.1 1.4 9.2 9.1 8.5Z';
-    const d4 = 'M12 1.2 14.6 9.4 22.8 12 14.6 14.6 12 22.8 9.4 14.6 1.2 12 9.4 9.4Z';
-    const d = five ? d5 : d4;
-    const fill = gold ? 'rgba(229,197,133,.92)' : 'rgba(188,232,255,.94)';
-    const inner = gold ? 'rgba(255,248,228,.42)' : 'rgba(244,252,255,.42)';
-    const stroke = gold ? 'rgba(188,232,255,.7)' : 'rgba(229,197,133,.85)';
-    return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width=".65"/><path d="${d}" fill="${inner}" transform="translate(12 12) scale(.58) translate(-12 -12)"/><path d="M12 2.4L12 12L21.6 12M12 21.6L12 12L2.4 12" stroke="rgba(255,255,255,.32)" stroke-width=".45" fill="none"/><circle cx="12" cy="12" r="1.45" fill="#fff" opacity=".78"/></svg>`;
-  }
-
   function wakeStars(){
     if(!M) return;
     pendRestTimer = 0;
@@ -479,7 +583,7 @@
 
   function resizeThreads(){
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    for(const canvas of [threadCanvas, threadCanvasBack]){
+    for(const canvas of [threadCanvas, threadCanvasBack, starCanvas]){
       if(!canvas || !starW || !starH) continue;
       canvas.width = Math.max(1, Math.round(starW * dpr));
       canvas.height = Math.max(1, Math.round(starH * dpr));
@@ -547,10 +651,10 @@
     walls = [];
     obstacles = [];
     pends = [];
-    for(const s of stars){ if(s.el && s.el.parentNode) s.el.parentNode.removeChild(s.el); }
     stars = [];
     if(threadCtx) threadCtx.clearRect(0, 0, starW, starH);
     if(threadCtxBack) threadCtxBack.clearRect(0, 0, starW, starH);
+    if(starCtx) starCtx.clearRect(0, 0, starW, starH);
   }
 
   function buildPhysics(){
@@ -570,12 +674,6 @@
     buildWalls();
     buildObstacles();
     stars = STAR_SIZES.map((size, i) => {
-      const el = document.createElement('div');
-      el.className = 'layla-star';
-      el.style.width = size + 'px';
-      el.style.height = size + 'px';
-      el.innerHTML = starSVG(i);
-      starsBox.appendChild(el);
       const half = size / 2;
       const r = size * 0.48;
       const x = clamp(starW / 2 + (Math.random() - 0.5) * starW * 0.3, r, Math.max(r, starW - r));
@@ -593,7 +691,7 @@
       });
       M.Body.setAngle(body, Math.random() * Math.PI * 2);
       body.angularVelocity = 0;
-      return { el, body, size, half };
+      return { body, size, half, spriteKey:(i % 2 === 0 ? 'bulb' : 'facet') + '-' + (i % 5 === 0 ? 'gold' : 'ice') };
     });
     M.Composite.add(engine.world, stars.map(s => s.body));
     buildPendulums();
@@ -602,11 +700,24 @@
     if(!pendFrozen) syncPendulums();
   }
 
-  function syncStars(){
+  function drawStars(){
+    if(!starCtx || !starW || !starH) return;
+    starCtx.clearRect(0, 0, starW, starH);
+    starCtx.globalAlpha = 0.96;
     for(const s of stars){
-      const p = s.body.position;
-      s.el.style.transform = 'translate3d(' + (p.x - s.half).toFixed(2) + 'px,' + (p.y - s.half).toFixed(2) + 'px,0) rotate(' + (s.body.angle * 180 / Math.PI).toFixed(2) + 'deg)';
+      const sprite = starSprites[s.spriteKey];
+      if(!sprite) continue;
+      starCtx.save();
+      starCtx.translate(s.body.position.x, s.body.position.y);
+      starCtx.rotate(s.body.angle);
+      starCtx.drawImage(sprite, -s.size / 2, -s.size / 2, s.size, s.size);
+      starCtx.restore();
     }
+    starCtx.globalAlpha = 1;
+  }
+
+  function syncStars(){
+    drawStars();
   }
 
   function tick(ts){
@@ -685,6 +796,11 @@
     starsBox.className = 'layla-stars';
     starsBox.setAttribute('aria-hidden', 'true');
     hero.appendChild(starsBox);
+    starCanvas = document.createElement('canvas');
+    starCanvas.className = 'layla-stars-canvas';
+    starCanvas.setAttribute('aria-hidden', 'true');
+    starsBox.appendChild(starCanvas);
+    starCtx = starCanvas.getContext('2d');
     threadCanvas = document.createElement('canvas');
     threadCanvas.className = 'layla-threads';
     threadCanvas.setAttribute('aria-hidden', 'true');
@@ -715,6 +831,7 @@
     }
 
     bindInput();
+    initStarSprites();
     buildPhysics();
     resizeScene();
     requestAnimationFrame(() => { if(scene){ resizeScene(); start(); } });
@@ -730,7 +847,7 @@
     if(starsBox && starsBox.parentNode) starsBox.parentNode.removeChild(starsBox);
     if(scene && scene.parentNode) scene.parentNode.removeChild(scene);
     hero = null; scene = null; starsBox = null; sphereConst = null;
-    pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null; threadCanvasBack = null; threadCtxBack = null;
+    pends = []; stars = []; obstacles = []; threadCanvas = null; threadCtx = null; threadCanvasBack = null; threadCtxBack = null; starCanvas = null; starCtx = null;
     tilt = 0; targetTilt = 0; starW = 0; starH = 0; sphereAngle = 0; pendDeg = 0;
     document.documentElement.style.setProperty('--layla-pendulum-deg', '0deg');
     spinVelocity = 0; spinAngle = 0; spinAxisX = 0; spinStarted = false; pendRestTimer = 0; pendFrozen = false;
