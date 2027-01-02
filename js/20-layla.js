@@ -275,7 +275,7 @@
     if(!engine || !starW || !starH) return;
     if(walls.length){ M.Composite.remove(engine.world, walls); walls = []; }
     const t = 48;
-    const opts = { isStatic:true, friction:0.1, frictionStatic:0.12, restitution:0.18, label:'layla-wall' };
+    const opts = { isStatic:true, friction:0.12, frictionStatic:0.14, restitution:0.16, label:'layla-wall' };
     walls = [
       M.Bodies.rectangle(starW / 2, starH + t / 2, starW + t * 2, t, opts),
       M.Bodies.rectangle(-t / 2, starH / 2, t, starH * 2, opts),
@@ -309,7 +309,7 @@
     engine.gravity.y = gravY;
     engine.positionIterations = 8;
     engine.velocityIterations = 6;
-    engine.timing.timeScale = 0.85;
+    engine.timing.timeScale = 0.78;
     runner = M.Runner.create();
     buildWalls();
     stars = STAR_SIZES.map((size, i) => {
@@ -326,10 +326,10 @@
       const large = size >= 20;
       const body = M.Bodies.circle(x, y, r, {
         label:'layla-star',
-        friction:0.1,
-        frictionStatic:0.12,
-        restitution:0.18,
-        frictionAir:large ? 0.025 : (size >= 17 ? 0.045 : 0.065),
+        friction:0.12,
+        frictionStatic:0.14,
+        restitution:0.16,
+        frictionAir:large ? 0.028 : (size >= 17 ? 0.05 : 0.07),
         density:large ? 0.004 : (size >= 17 ? 0.0018 : 0.001),
         sleepThreshold:45,
         slop:0.02
@@ -355,8 +355,8 @@
     if(!lastTs) lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
     lastTs = ts;
-    gravX += (targetGravX - gravX) * Math.min(1, dt * 6);
-    gravY += (targetGravY - gravY) * Math.min(1, dt * 6);
+    gravX += (targetGravX - gravX) * Math.min(1, dt * 5);
+    gravY += (targetGravY - gravY) * Math.min(1, dt * 5);
     if(engine){ engine.gravity.x = gravX; engine.gravity.y = gravY; }
     tilt += (targetTilt - tilt) * Math.min(1, dt * 6.5);
     if(Math.abs(tilt) < 0.0015 && Math.abs(targetTilt) < 0.0015) tilt = 0;
