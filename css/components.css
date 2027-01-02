@@ -673,6 +673,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
     var(--layla-star-facet) no-repeat center 88px/13px 13px,
     linear-gradient(to bottom,rgba(229,197,133,.55),rgba(229,197,133,.08)) no-repeat center top/1px 86px;
   opacity:.9;pointer-events:none;transition:opacity .35s;
+  transform-origin:top center;transform:rotate(var(--layla-pendulum-deg,0deg));will-change:transform;
 }
 [data-theme="layla"] .card>.card-body h3{text-shadow:0 2px 18px rgba(2,6,18,.65)}
 [data-theme="layla"] .card>.card-body .card-meta .cnt{color:#E5C585}
