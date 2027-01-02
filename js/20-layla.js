@@ -214,7 +214,8 @@
     const ax = Number(a.x) || 0;
     const ay = Number(a.y) || 0;
     const gx = Math.abs(ax) < 0.3 ? 0 : clamp(-ax * 0.28, -1.4, 1.4);
-    const gy = Math.abs(ay) < 0.3 ? 0 : clamp(-ay * 0.28, -1.4, 1.4);
+    /* ay на телефоне в обычном положении положительный: не инвертировать. */
+    const gy = Math.abs(ay) < 0.3 ? 0 : clamp(ay * 0.28, -1.4, 1.4);
     setGravityTarget(gx, gy);
     targetTilt = clamp(gx * 2.4, -1, 1);
   }
