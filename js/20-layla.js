@@ -190,7 +190,8 @@
       for(const s of stars){ s.sleeping = false; s.quiet = 0; }
     }
     gravX = nx;
-    gravY = ny;
+    /* y экрана растёт вниз: вертикальная гравитация всегда тянет к дну. */
+    gravY = Math.abs(ny) || 0.25;
   }
 
   function onAsk(){
@@ -214,7 +215,7 @@
     const beta = Number(e.beta) || 0;
     const gamma = Number(e.gamma) || 0;
     targetTilt = clamp(gamma / 28, -1, 1);
-    setGravity(Math.sin(gamma * Math.PI / 180), Math.max(0.25, Math.sin(beta * Math.PI / 180)));
+    setGravity(Math.sin(gamma * Math.PI / 180), Math.max(0.25, Math.abs(Math.sin(beta * Math.PI / 180))));
   }
 
   function onPointerMove(e){
@@ -267,7 +268,7 @@
       const half = size / 2;
       const r = size * 0.6;
       const x = clamp(starW / 2 + (Math.random() - 0.5) * starW * 0.3, r, Math.max(r, starW - r));
-      const y = r + Math.random() * Math.max(1, starH * 0.5);
+      const y = starH - r - Math.random() * Math.min(starH * 0.22, 16);
       return { el, size, half, r, mass: r * r, x, y, vx: 0, vy: 0, angle: Math.random() * Math.PI * 2, spin: 0, sleeping: false, quiet: 0 };
     });
     for(const s of stars) drawStar(s);
@@ -341,7 +342,7 @@
       for(const s of stars){
         if(s.sleeping) continue;
         s.vx += gravX * G * h;
-        s.vy += gravY * G * h;
+        s.vy += Math.abs(gravY) * G * h;
         s.vx *= Math.pow(0.995, h * 60);
         s.vy *= Math.pow(0.995, h * 60);
         s.x += s.vx * h;
