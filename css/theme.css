@@ -61,3 +61,26 @@
   --aurora1:rgba(168,198,216,.11); --aurora2:rgba(111,168,191,.09); --aurora3:rgba(140,35,50,.14);
   --grain-op:.06; --mark:rgba(168,198,216,.18);
 }
+
+/* ============ ПАЛИТРА: лунная колыбель ============ */
+[data-theme="layla"]{
+  color-scheme:dark;
+  --bg:#0B1021; --bg2:#101730;
+  --surface:rgba(19,28,56,.82); --surface2:#192347; --overlay:rgba(16,23,46,.94);
+  --scrim:rgba(4,7,18,.74); --headerbg:rgba(11,16,33,.78);
+  --ink:#EEF3FF; --ink2:#B3C0E0; --ink3:#8D9BC4;
+  --line:rgba(212,175,106,.22); --line2:rgba(229,197,133,.4);
+  --caramel:#D4AF6A; --caramel2:#E5C585; --caramel-soft:rgba(212,175,106,.16);
+  --rose:#B9688F; --rose-soft:rgba(185,104,143,.2); --rose-ink:#EBC0D9;
+  --teal:#6FC7D8; --teal-soft:rgba(111,199,216,.16); --teal-ink:#A9E4EE;
+  --amber:#D4AF6A; --amber-soft:rgba(212,175,106,.16); --amber-ink:#E8CE9A;
+  --violet:#9A8BE0; --violet-soft:rgba(154,139,224,.18); --violet-ink:#C6BCF4;
+  --blue:#8ED6FF; --blue-soft:rgba(142,214,255,.14); --blue-ink:#BCE8FF;
+  --green:#7FD3B0; --green-soft:rgba(127,211,176,.14); --green-ink:#AEE8CE;
+  --red:#B5535D; --red-soft:rgba(181,83,93,.18); --red-ink:#F0B4B4;
+  --shadow:0 16px 40px rgba(2,6,18,.5); --shadow-lg:0 30px 72px rgba(2,6,18,.64);
+  --grad-primary:linear-gradient(135deg,#2C4A9C 0%,#233875 60%,#1B2B5C 100%);
+  --grad-hero:linear-gradient(115deg,#101730 0%,#16204A 48%,#233875 100%);
+  --aurora1:rgba(142,214,255,.12); --aurora2:rgba(154,139,224,.1); --aurora3:rgba(212,175,106,.1);
+  --grain-op:.06; --mark:rgba(212,175,106,.28);
+}

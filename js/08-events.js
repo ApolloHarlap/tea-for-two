@@ -250,11 +250,18 @@ document.addEventListener('error', e=>{
     t.replaceWith(d);
   }
 }, true);
-/* drag & drop порядок карточек */
+/* drag & drop порядок карточек: короткое удержание, чтобы не хватать карточку при скролле */
+const CARD_DRAG_DELAY_MS = 150;
 let dragId = null;
+let cardPointerDownAt = 0;
+document.addEventListener('pointerdown', e=>{
+  const card = e.target.closest && e.target.closest('.card[draggable="true"]');
+  if(card) cardPointerDownAt = performance.now();
+}, {capture:true, passive:true});
 document.addEventListener('dragstart', e=>{
   const card = e.target.closest && e.target.closest('.card[draggable="true"]');
   if(!card) return;
+  if(performance.now() - cardPointerDownAt < CARD_DRAG_DELAY_MS){ e.preventDefault(); return; }
   dragId = card.dataset.id;
   e.dataTransfer.setData('text/plain', dragId);
   e.dataTransfer.effectAllowed = 'move';
@@ -286,6 +293,7 @@ document.addEventListener('drop', e=>{
 });
 document.addEventListener('dragend', ()=>{
   dragId = null;
+  cardPointerDownAt = 0;
   document.querySelectorAll('.dragging,.drop-before,.drop-after').forEach(c=>c.classList.remove('dragging','drop-before','drop-after'));
 });
 $('#drawer-scrim').addEventListener('click', ()=>closeDrawer());

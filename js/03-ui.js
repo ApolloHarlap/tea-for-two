@@ -229,12 +229,32 @@ function countUp(el, to){
   };
   el._cuRaf = requestAnimationFrame(step);
 }
+function scrollDecoHTML(){
+  return `<div class="scroll-shell" aria-hidden="true">
+    <span class="scroll-rail scroll-rail-top"><span class="scroll-pendant"></span></span>
+    <span class="scroll-rail scroll-rail-bottom"></span>
+    <span class="scroll-cap scroll-cap-tl"></span>
+    <span class="scroll-cap scroll-cap-tr"></span>
+    <span class="scroll-cap scroll-cap-bl"></span>
+    <span class="scroll-cap scroll-cap-br"></span>
+    <span class="scroll-fog scroll-fog-top"></span>
+    <span class="scroll-fog scroll-fog-bottom"></span>
+    <span class="scroll-frame"></span>
+    <span class="scroll-corner scroll-corner-tl"></span>
+    <span class="scroll-corner scroll-corner-tr"></span>
+    <span class="scroll-corner scroll-corner-bl"></span>
+    <span class="scroll-corner scroll-corner-br"></span>
+    <span class="scroll-edge scroll-edge-l"></span>
+    <span class="scroll-edge scroll-edge-r"></span>
+  </div>`;
+}
 function renderGrid(){
   const grid = $('#topic-grid'); if(!grid) return;
   const arr = gallerySorted();
   const draggable = ui.sort==='manual' && !ui.q;
   ensureWorkTopic();
   const workCard = (ui.statusFilter==='all' && !ui.q) ? `<article class="card work-card" style="--i:-1" data-action="open-work" tabindex="0" role="button" aria-label="Открыть рабочее">
+    ${scrollDecoHTML()}
     <div class="cover work-cover">${coverHTML('art:tea')}</div>
     <div class="card-body">
       <span class="status-badge work">${icon('spark',12)} программа</span>
@@ -252,6 +272,7 @@ function renderGrid(){
     const idea = (t.status||'active')!=='archived' && ((t.stage||'')==='idea' || (!t.stage && !mm.length));
     const badge = t.status==='archived' ? ['book','архив'] : idea ? ['spark','идея'] : ['edit','в работе'];
     return `<article class="card" style="--i:${i}" data-action="open-topic" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="Открыть тему: ${esc(t.title)}" ${draggable?'draggable="true"':''}>
+      ${scrollDecoHTML()}
       <div class="cover">${t.cover?coverHTML(t.cover):'<div class="art card-cover-art" aria-hidden="true"></div>'}
         ${draggable?`<span class="grip" title="Перетащите, чтобы поменять порядок">${icon('grip',16)}</span>`:''}
         <button class="cover-menu" data-action="card-menu" data-id="${esc(t.id)}" title="Действия с темой">${icon('dots',18)}</button>
