@@ -1,7 +1,7 @@
 'use strict';
 /* ============ ЛУННАЯ КОЛЫБЕЛЬ: ЖИВАЯ HERO-СЦЕНА ============ */
 (function(){
-  const STAR_SIZES = [16,18,17,20,16,19,18,17,20,16,18,19,17];
+  const STAR_SIZES = [13,22,16,19,14,21,17,20,15,22,18,14,16];
   const STAR_COUNT = STAR_SIZES.length;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
   const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
@@ -182,8 +182,8 @@
   }
 
   function setGravityTarget(x, y){
-    const nx = clamp(Number(x) || 0, -0.8, 0.8);
-    const ny = Math.max(0.35, Math.abs(Number(y)) || 0);
+    const nx = clamp(Number(x) || 0, -1.4, 1.4);
+    const ny = Math.max(0.75, Math.abs(Number(y)) || 0);
     if(Math.abs(nx - targetGravX) > 0.02 || Math.abs(ny - targetGravY) > 0.02){
       settleClock = 0;
       wakeStars();
@@ -215,8 +215,8 @@
     motionSeen = true;
     const ax = Number(a.x) || 0;
     const ay = Number(a.y) || 0;
-    const gx = Math.abs(ax) < 0.7 ? 0 : clamp(-ax * 0.12, -0.8, 0.8);
-    const gy = Math.max(0.35, -ay * 0.12);
+    const gx = Math.abs(ax) < 0.3 ? 0 : clamp(-ax * 0.28, -1.4, 1.4);
+    const gy = Math.max(0.75, -ay * 0.18);
     setGravityTarget(gx, gy);
     targetTilt = clamp(gx * 2.4, -1, 1);
   }
@@ -227,7 +227,7 @@
     if(!r.width) return;
     const side = clamp((e.clientX - r.left) / r.width * 2 - 1, -1, 1);
     targetTilt = side;
-    setGravityTarget(side * 0.55, 1);
+    setGravityTarget(side * 1.2, 1);
   }
 
   function onPointerLeave(){
@@ -275,7 +275,7 @@
     if(!engine || !starW || !starH) return;
     if(walls.length){ M.Composite.remove(engine.world, walls); walls = []; }
     const t = 48;
-    const opts = { isStatic:true, friction:0.6, restitution:0.1, label:'layla-wall' };
+    const opts = { isStatic:true, friction:0.06, frictionStatic:0.08, restitution:0.25, label:'layla-wall' };
     walls = [
       M.Bodies.rectangle(starW / 2, starH + t / 2, starW + t * 2, t, opts),
       M.Bodies.rectangle(-t / 2, starH / 2, t, starH * 2, opts),
@@ -322,19 +322,20 @@
       const r = size * 0.48;
       const x = clamp(starW / 2 + (Math.random() - 0.5) * starW * 0.3, r, Math.max(r, starW - r));
       const y = starH - r - Math.random() * Math.min(starH * 0.22, 16);
+      const large = size >= 20;
       const body = M.Bodies.circle(x, y, r, {
         label:'layla-star',
-        friction:0.6,
-        restitution:0.1,
-        frictionAir:0.08,
-        density:0.001,
+        friction:0.06,
+        frictionStatic:0.08,
+        restitution:0.25,
+        frictionAir:large ? 0.015 : (size >= 17 ? 0.035 : 0.05),
+        density:large ? 0.004 : (size >= 17 ? 0.0018 : 0.001),
         sleepThreshold:45,
         slop:0.02
       });
       M.Body.setAngle(body, Math.random() * Math.PI * 2);
-      M.Body.setInertia(body, Infinity);
       body.angularVelocity = 0;
-      return { el, body, size, half, angle:body.angle };
+      return { el, body, size, half };
     });
     M.Composite.add(engine.world, stars.map(s => s.body));
     syncStars();
@@ -343,7 +344,7 @@
   function syncStars(){
     for(const s of stars){
       const p = s.body.position;
-      s.el.style.transform = 'translate3d(' + (p.x - s.half).toFixed(2) + 'px,' + (p.y - s.half).toFixed(2) + 'px,0) rotate(' + (s.angle * 180 / Math.PI).toFixed(2) + 'deg)';
+      s.el.style.transform = 'translate3d(' + (p.x - s.half).toFixed(2) + 'px,' + (p.y - s.half).toFixed(2) + 'px,0) rotate(' + (s.body.angle * 180 / Math.PI).toFixed(2) + 'deg)';
     }
   }
 
