@@ -932,6 +932,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 [data-theme="layla"] .hero>p,
 [data-theme="layla"] .hero>.stats{position:relative;z-index:2}
 [data-theme="layla"] .hero h1{color:#F1F6FF;text-shadow:0 4px 28px rgba(2,6,18,.66)}
+[data-theme="layla"] .hero h1 .steam{display:none}
 [data-theme="layla"] .hero p{color:#C3D4F0;text-shadow:0 2px 14px rgba(2,6,18,.58)}
 [data-theme="layla"] .hero h1 span{
   background:none!important;background-clip:initial!important;-webkit-background-clip:initial!important;
@@ -986,7 +987,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 
 /* Кристаллы, перекатывающиеся по нижней кромке */
 [data-theme="layla"] .layla-gems{
-  position:absolute;left:0;right:0;bottom:0;height:66px;z-index:1;
+  position:absolute;left:0;right:0;bottom:-1px;height:18px;z-index:1;
   overflow:hidden;pointer-events:none;
 }
 [data-theme="layla"] .layla-gem{
@@ -1038,9 +1039,9 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
 [data-theme="layla"] .feed-chips .chip::before,
 [data-theme="layla"] #gc-row>*::before{
   content:"✦";
-  position:absolute;top:-6px;left:50%;transform:translateX(-50%);
-  font-size:11px;line-height:1;letter-spacing:0;color:#E5C585;
-  text-shadow:0 0 7px rgba(142,214,255,.85),0 0 14px rgba(229,197,133,.45);
+  position:absolute;top:-5px;left:50%;transform:translateX(-50%);
+  font-size:9px;line-height:1;letter-spacing:0;color:#E5C585;font-weight:700;
+  text-shadow:0 0 4px rgba(229,197,133,.5),0 0 9px rgba(229,197,133,.18);
   pointer-events:none;z-index:3;
 }
 [data-theme="layla"] .toolbar .select{
@@ -1048,7 +1049,7 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z' fill='%23E5C585'/%3E%3C/svg%3E"),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23D4AF6A' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;
   background-position:center top 4px,right 12px center!important;
-  background-size:11px 11px,14px 14px!important;
+  background-size:9px 9px,14px 14px!important;
   background-repeat:no-repeat!important;
   padding-top:14px!important;
 }
@@ -1060,6 +1061,29 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   [data-theme="layla"] .hero h1{font-size:23px;gap:10px}
   [data-theme="layla"] .hero p{font-size:14px;max-width:74%;margin-top:6px}
   [data-theme="layla"] .layla-astrolabe{width:78%;right:-8%;top:-12%;height:128%;opacity:.86}
-  [data-theme="layla"] .layla-gems{height:58px}
   [data-theme="layla"] .hero .stat-chip{background:rgba(7,14,32,.28)}
 }
+
+/* Обложка «Рабочего»: вместо чашек — ночная сапфировая пыль */
+[data-theme="layla"] .work-card .work-cover{
+  background:
+    radial-gradient(70% 90% at 78% 12%,rgba(54,94,184,.58),transparent 62%),
+    radial-gradient(58% 72% at 18% 88%,rgba(212,175,106,.14),transparent 68%),
+    linear-gradient(145deg,#070D1E 0%,#101A38 52%,#1A2850 100%);
+}
+[data-theme="layla"] .work-card .work-cover>.art{display:none}
+[data-theme="layla"] .work-card .work-cover::before{
+  content:"";position:absolute;top:0;right:0;bottom:0;left:0;width:auto;height:auto;aspect-ratio:auto;
+  z-index:2;pointer-events:none;opacity:.92;border:0!important;border-radius:0;box-shadow:none!important;transform:none;
+  background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgNTAwIiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWlkWU1pZCBzbGljZSI+CjxkZWZzPgo8cmFkaWFsR3JhZGllbnQgaWQ9ImhnIiBjeD0iNzIlIiBjeT0iMTglIiByPSI3MiUiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0U1QzU4NSIgc3RvcC1vcGFjaXR5PSIuMyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0U1QzU4NSIgc3RvcC1vcGFjaXR5PSIwIi8+PC9yYWRpYWxHcmFkaWVudD4KPG1hc2sgaWQ9ImhjIj48cmVjdCB3aWR0aD0iODAwIiBoZWlnaHQ9IjUwMCIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjY4NCIgY3k9IjEyNiIgcj0iNzgiIGZpbGw9IiMwMDAiLz48L21hc2s+CjwvZGVmcz4KPGNpcmNsZSBjeD0iNjIwIiBjeT0iMTI0IiByPSIxNTAiIGZpbGw9InVybCgjaGcpIi8+CjxjaXJjbGUgY3g9IjYyMCIgY3k9IjEyNCIgcj0iODQiIGZpbGw9IiNFNUM1ODUiIG9wYWNpdHk9Ii40NiIgbWFzaz0idXJsKCNoYykiLz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRTVDNTg1IiBzdHJva2Utd2lkdGg9IjEuMSIgb3BhY2l0eT0iLjMyIj4KPHBhdGggZD0iTTcwIDM4NlEyMTAgMzAwIDM2MCAzNjZUNzIwIDMwMCIvPgo8cGF0aCBkPSJNODYgOTZMMTc2IDE1MEwyNTggMTA0TDM0MiAxNzBMNDMwIDExOCIvPgo8cGF0aCBkPSJNNDcwIDM5MEw1MzYgMzQ0TDYxMCAzNzJMNjgwIDMxOCIvPgo8L2c+CjxnIGZpbGw9IiNFNUM1ODUiIG9wYWNpdHk9Ii43NSI+CjxjaXJjbGUgY3g9IjE3NiIgY3k9IjE1MCIgcj0iMyIvPjxjaXJjbGUgY3g9IjI1OCIgY3k9IjEwNCIgcj0iMi4yIi8+PGNpcmNsZSBjeD0iMzQyIiBjeT0iMTcwIiByPSIyLjQiLz48Y2lyY2xlIGN4PSI1MzYiIGN5PSIzNDQiIHI9IjIiLz48Y2lyY2xlIGN4PSI2ODAiIGN5PSIzMTgiIHI9IjIuMyIvPgo8L2c+CjxnIGZpbGw9IiNFQUY5RkYiPgo8Y2lyY2xlIGN4PSI5MCIgY3k9IjU4IiByPSIxLjUiIG9wYWNpdHk9Ii44NSIvPjxjaXJjbGUgY3g9IjE1MCIgY3k9IjIyMCIgcj0iMS4xIiBvcGFjaXR5PSIuNyIvPjxjaXJjbGUgY3g9IjIzMCIgY3k9IjcwIiByPSIxLjMiIG9wYWNpdHk9Ii44Ii8+PGNpcmNsZSBjeD0iMzEwIiBjeT0iMjUwIiByPSIxIiBvcGFjaXR5PSIuNjUiLz48Y2lyY2xlIGN4PSIzOTAiIGN5PSI2MiIgcj0iMS40IiBvcGFjaXR5PSIuOCIvPjxjaXJjbGUgY3g9IjQ1MCIgY3k9IjMwMCIgcj0iMS4xIiBvcGFjaXR5PSIuNiIvPjxjaXJjbGUgY3g9IjUxMCIgY3k9Ijk2IiByPSIxLjUiIG9wYWNpdHk9Ii44NSIvPjxjaXJjbGUgY3g9IjU5MCIgY3k9IjI2MCIgcj0iMSIgb3BhY2l0eT0iLjYiLz48Y2lyY2xlIGN4PSI3MjAiIGN5PSI3MCIgcj0iMS4yIiBvcGFjaXR5PSIuOCIvPjxjaXJjbGUgY3g9Ijc1MiIgY3k9IjIzMCIgcj0iMS40IiBvcGFjaXR5PSIuNyIvPjxjaXJjbGUgY3g9IjExMCIgY3k9IjMzMCIgcj0iMSIgb3BhY2l0eT0iLjYiLz48Y2lyY2xlIGN4PSI2ODAiIGN5PSI0MTAiIHI9IjEuMiIgb3BhY2l0eT0iLjY1Ii8+CjwvZz4KPGcgZmlsbD0iI0U1QzU4NSI+CjxwYXRoIGQ9Ik0yNjggMzMwbDIuMiA3LjIgNy4yIDIuMi03LjIgMi4yLTIuMiA3LjItMi4yLTcuMi03LjItMi4yIDcuMi0yLjJ6IiBvcGFjaXR5PSIuOCIvPgo8cGF0aCBkPSJNMTEyIDE1MGwxLjYgNS4yIDUuMiAxLjYtNS4yIDEuNi0xLjYgNS4yLTEuNi01LjItNS4yLTEuNiA1LjItMS42eiIgb3BhY2l0eT0iLjYiLz4KPHBhdGggZD0iTTc0MiAzNjhsMS40IDQuNiA0LjYgMS40LTQuNiAxLjQtMS40IDQuNi0xLjQtNC42LTQuNi0xLjQgNC42LTEuNHoiIG9wYWNpdHk9Ii41NSIvPgo8L2c+CjxwYXRoIGQ9Ik00MCA0NDhRMzAwIDM4OCA3NjAgNDM4IiBmaWxsPSJub25lIiBzdHJva2U9IiM4RUQ2RkYiIHN0cm9rZS13aWR0aD0iMjgiIG9wYWNpdHk9Ii4wOCIvPgo8cGF0aCBkPSJNNDAgNDQ4UTMwMCAzODggNzYwIDQzOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRTVDNTg1IiBzdHJva2Utd2lkdGg9IjEiIG9wYWNpdHk9Ii4xNiIvPgo8L3N2Zz4=");
+  background-size:cover;background-position:center;
+  transition:opacity .35s;
+}
+[data-theme="layla"] .work-card .work-cover::after{
+  content:"";position:absolute;top:auto;left:-18%;right:-18%;bottom:-28%;width:auto;height:68%;z-index:2;
+  pointer-events:none;border-radius:50%;filter:blur(18px);opacity:.85;
+  background:
+    radial-gradient(60% 75% at 34% 88%,rgba(142,214,255,.18),transparent 72%),
+    radial-gradient(52% 68% at 68% 96%,rgba(212,175,106,.1),transparent 72%);
+}
+[data-theme="layla"] .work-card:hover .work-cover::before{opacity:1}

@@ -2,7 +2,7 @@
 /* ============ ЛУННАЯ КОЛЫБЕЛЬ: ЖИВАЯ HERO-СЦЕНА ============ */
 (function(){
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const GEM_SIZES = [9,13,8,16,10,12,8,14,9,11];
+  const GEM_SIZES = [7,10,8,12,9,11,7,13,8,10];
   const GEM_COUNT = GEM_SIZES.length;
   const isLayla = () => document.documentElement.dataset.theme === 'layla';
   const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
@@ -10,10 +10,10 @@
   const needsPermission = supportsOrientation && typeof DeviceOrientationEvent.requestPermission === 'function';
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
 
-  let hero=null, scene=null, gemsBox=null, sphereConst=null, sphereRing=null;
+  let hero=null, scene=null, gemsBox=null, sphereConst=null;
   let pends=[], gems=[];
   let raf=0, running=false, lastTs=0, elapsed=0, gemWidth=0;
-  let tilt=0, targetTilt=0, orientationSeen=false;
+  let tilt=0, targetTilt=0, orientationSeen=false, betaVal=0;
   let pointerBound=false, askBound=false, orientationBound=false;
   let permissionAsked=false, orientationGranted=false;
   let resizeObs=null, mainObs=null;
@@ -24,16 +24,21 @@
       <div class="layla-mist" aria-hidden="true"><i></i><i></i><i></i></div>
       <svg class="layla-astrolabe" viewBox="0 0 560 420" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <defs>
-          <radialGradient id="layla-sphere" cx="36%" cy="30%" r="74%">
+          <radialGradient id="layla-sphere" cx="36%" cy="27%" r="74%">
             <stop offset="0%" stop-color="#F4FCFF"/>
-            <stop offset="30%" stop-color="#BCE8FF"/>
-            <stop offset="68%" stop-color="#8ED6FF"/>
+            <stop offset="29%" stop-color="#BCE8FF"/>
+            <stop offset="72%" stop-color="#8ED6FF"/>
             <stop offset="100%" stop-color="#4D8EC4" stop-opacity=".3"/>
           </radialGradient>
           <linearGradient id="layla-gold" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#D4AF6A"/>
             <stop offset="52%" stop-color="#E5C585"/>
             <stop offset="100%" stop-color="#D4AF6A"/>
+          </linearGradient>
+          <linearGradient id="layla-silver" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#E8EFF5"/>
+            <stop offset="55%" stop-color="#A8C6D8"/>
+            <stop offset="100%" stop-color="#D6E6F0"/>
           </linearGradient>
           <linearGradient id="layla-ice" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#EAF9FF"/>
@@ -47,85 +52,75 @@
           <filter id="layla-softglow" x="-120%" y="-120%" width="340%" height="340%">
             <feGaussianBlur stdDeviation="9"/>
           </filter>
-          <clipPath id="layla-sphere-clip"><circle cx="340" cy="170" r="54"/></clipPath>
+          <clipPath id="layla-sphere-clip"><circle cx="340" cy="208" r="52"/></clipPath>
+          <mask id="layla-crescent-cut">
+            <rect width="560" height="420" fill="#fff"/>
+            <circle cx="348" cy="205" r="15" fill="#000"/>
+          </mask>
         </defs>
 
-        <g class="layla-rings" fill="none" stroke="url(#layla-gold)">
-          <circle cx="340" cy="170" r="70" stroke-width=".8" opacity=".9"/>
-          <circle cx="340" cy="170" r="112" stroke-width=".7" opacity=".55" stroke-dasharray="2 7"/>
-          <circle cx="340" cy="170" r="154" stroke-width=".8" opacity=".36"/>
-          <circle cx="340" cy="170" r="198" stroke-width=".6" opacity=".2" stroke-dasharray="1 11"/>
-          <path d="M340 8A162 162 0 0 1 502 170" stroke-width=".7" opacity=".34"/>
-          <path d="M340 12A158 158 0 0 0 182 170" stroke-width=".7" opacity=".24"/>
-          <path d="M340 24A146 146 0 0 1 486 170" stroke-width=".6" opacity=".2"/>
+        <g class="layla-hoop" fill="none">
+          <ellipse cx="340" cy="96" rx="132" ry="31" stroke="url(#layla-gold)" stroke-width="2" pathLength="100" stroke-dasharray="21.5 3.5" opacity=".95"/>
+          <ellipse cx="340" cy="93" rx="124" ry="26" stroke="url(#layla-silver)" stroke-width=".9" pathLength="100" stroke-dasharray="21.5 3.5" opacity=".68"/>
+          <path d="M208 96Q340 134 472 96" stroke="url(#layla-gold)" stroke-width=".8" opacity=".4"/>
+          <path d="M208 96Q340 58 472 96" stroke="url(#layla-gold)" stroke-width="1" opacity=".46"/>
+          <path d="M212 91Q340 121 468 91" stroke="url(#layla-silver)" stroke-width=".6" opacity=".3"/>
+          <g fill="#E5C585">
+            <circle cx="208" cy="96" r="2.3"/>
+            <circle cx="472" cy="96" r="2.3"/>
+            <circle cx="340" cy="65" r="1.8"/>
+            <circle cx="340" cy="127" r="1.5" opacity=".6"/>
+          </g>
         </g>
-        <g class="layla-ticks" stroke="url(#layla-gold)" stroke-width=".65" opacity=".52"></g>
 
-        <circle cx="340" cy="170" r="64" fill="rgba(142,214,255,.15)" filter="url(#layla-softglow)"/>
+        <g class="layla-spindle" filter="url(#layla-glow)" transform="translate(0 22)">
+          <line x1="340" y1="52" x2="340" y2="94" stroke="url(#layla-gold)" stroke-width=".7" opacity=".7"/>
+          <polygon points="340,18 354,50 340,90 326,50" fill="url(#layla-ice)" stroke="rgba(229,197,133,.9)" stroke-width=".8"/>
+          <path d="M340 18L340 90M326 50L340 54L354 50" stroke="rgba(229,197,133,.58)" stroke-width=".55" fill="none"/>
+          <polygon points="340,18 326,50 340,54" fill="#fff" opacity=".3"/>
+          <circle cx="340" cy="18" r="1.6" fill="#EAF9FF"/>
+        </g>
+
+        <line class="layla-thread" x1="340" y1="96" x2="340" y2="156" stroke="url(#layla-ice)" stroke-width=".7" opacity=".72"/>
+
+        <g class="layla-pend" data-pivot="250 96">
+          <line x1="250" y1="96" x2="250" y2="143" stroke="url(#layla-ice)" stroke-width=".65" opacity=".8"/>
+          <circle cx="250" cy="96" r="2.1" fill="#E5C585"/>
+          <g transform="translate(250,150)" filter="url(#layla-glow)">
+            <path d="M0 -15L3.2 -3.2L15 0L3.2 3.2L0 15L-3.2 3.2L-15 0L-3.2 -3.2Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.85)" stroke-width=".65"/>
+            <circle r="1.7" fill="#fff" opacity=".8"/>
+          </g>
+        </g>
+        <g class="layla-pend" data-pivot="430 96">
+          <line x1="430" y1="96" x2="430" y2="175" stroke="url(#layla-ice)" stroke-width=".65" opacity=".72"/>
+          <circle cx="430" cy="96" r="2.1" fill="#E5C585"/>
+          <g transform="translate(430,182)" filter="url(#layla-glow)">
+            <path d="M0 -12L2.6 -2.6L12 0L2.6 2.6L0 12L-2.6 2.6L-12 0L-2.6 -2.6Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.8)" stroke-width=".6"/>
+            <circle r="1.4" fill="#fff" opacity=".8"/>
+          </g>
+        </g>
+
+        <circle cx="340" cy="208" r="60" fill="rgba(142,214,255,.16)" filter="url(#layla-softglow)"/>
         <g class="layla-sphere">
-          <circle cx="340" cy="170" r="54" fill="url(#layla-sphere)" stroke="rgba(214,230,240,.6)" stroke-width="1"/>
-          <circle cx="340" cy="170" r="58" fill="none" stroke="url(#layla-gold)" stroke-width=".7" opacity=".35" stroke-dasharray="1 5"/>
+          <circle cx="340" cy="208" r="52" fill="url(#layla-sphere)" stroke="rgba(214,230,240,.62)" stroke-width="1"/>
           <g clip-path="url(#layla-sphere-clip)">
-            <g class="layla-constellation" fill="none" stroke="#EAF8FF" stroke-width=".8" opacity=".68">
-              <path d="M302 151l13 9 12-15 11 17 15-7 10 11"/>
-              <path d="M318 187l11-10 13 6 9-13"/>
-              <circle cx="302" cy="151" r="1.7" fill="#fff" stroke="none"/>
-              <circle cx="315" cy="160" r="2.2" fill="#fff" stroke="none"/>
-              <circle cx="327" cy="145" r="1.5" fill="#fff" stroke="none"/>
-              <circle cx="338" cy="162" r="1.8" fill="#fff" stroke="none"/>
-              <circle cx="353" cy="155" r="1.3" fill="#fff" stroke="none"/>
-              <circle cx="363" cy="166" r="1.9" fill="#fff" stroke="none"/>
-              <circle cx="329" cy="177" r="1.4" fill="#fff" stroke="none"/>
-              <circle cx="342" cy="183" r="1.2" fill="#fff" stroke="none"/>
+            <g class="layla-constellation">
+              <circle cx="334" cy="205" r="18" fill="#EAF9FF" mask="url(#layla-crescent-cut)" opacity=".9"/>
+              <path d="M331 203q3 2.5 6 0" stroke="#355C86" stroke-width=".8" fill="none" stroke-linecap="round" opacity=".75"/>
+              <text x="348" y="193" fill="#EAF9FF" font-size="7" font-family="ui-rounded,system-ui,sans-serif" opacity=".6">z</text>
+              <text x="355" y="187" fill="#EAF9FF" font-size="5.5" font-family="ui-rounded,system-ui,sans-serif" opacity=".5">z</text>
+              <path d="M362 184l1.4 4.6 4.6 1.4-4.6 1.4-1.4 4.6-1.4-4.6-4.6-1.4 4.6-1.4z" fill="#EAF9FF" opacity=".9"/>
+              <path d="M369 221l1.1 3.6 3.6 1.1-3.6 1.1-1.1 3.6-1.1-3.6-3.6-1.1 3.6-1.1z" fill="#EAF9FF" opacity=".72"/>
+              <path d="M316 229l1 3.2 3.2 1-3.2 1-1 3.2-1-3.2-3.2-1 3.2-1z" fill="#EAF9FF" opacity=".62"/>
+              <path d="M318 181l.9 2.8 2.8.9-2.8.9-.9 2.8-.9-2.8-2.8-.9 2.8-.9z" fill="#EAF9FF" opacity=".58"/>
+              <circle cx="354" cy="233" r="1" fill="#EAF9FF" opacity=".6"/>
+              <circle cx="362" cy="199" r=".8" fill="#EAF9FF" opacity=".55"/>
             </g>
-            <ellipse cx="321" cy="148" rx="25" ry="9" fill="#fff" opacity=".2" transform="rotate(-28 321 148)"/>
-            <circle class="layla-sphere-ring" cx="340" cy="170" r="45" fill="none" stroke="rgba(234,248,255,.45)" stroke-width=".7" stroke-dasharray="2 6"/>
+            <ellipse cx="320" cy="184" rx="25" ry="9" fill="#fff" opacity=".2" transform="rotate(-28 320 184)"/>
           </g>
-          <circle cx="326" cy="151" r="7" fill="#fff" opacity=".34"/>
-        </g>
-
-        <g class="layla-pend" data-pivot="285 205">
-          <line x1="285" y1="205" x2="285" y2="235" stroke="url(#layla-gold)" stroke-width=".75" opacity=".85"/>
-          <circle cx="285" cy="205" r="2.2" fill="#E5C585"/>
-          <g transform="translate(285,242)" filter="url(#layla-glow)">
-            <path d="M0 -15L3.2 -3.2L15 0L3.2 3.2L0 15L-3.2 3.2L-15 0L-3.2 -3.2Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.8)" stroke-width=".6"/>
-            <circle r="1.8" fill="#fff" opacity=".8"/>
-          </g>
-        </g>
-        <g class="layla-pend" data-pivot="401 205">
-          <line x1="401" y1="205" x2="401" y2="235" stroke="url(#layla-gold)" stroke-width=".75" opacity=".8"/>
-          <circle cx="401" cy="205" r="2.2" fill="#E5C585"/>
-          <g transform="translate(401,242)" filter="url(#layla-glow)">
-            <path d="M0 -12L2.6 -2.6L12 0L2.6 2.6L0 12L-2.6 2.6L-12 0L-2.6 -2.6Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.8)" stroke-width=".55"/>
-            <circle r="1.5" fill="#fff" opacity=".8"/>
-          </g>
-        </g>
-        <g class="layla-pend" data-pivot="315 220">
-          <line x1="315" y1="220" x2="315" y2="250" stroke="url(#layla-gold)" stroke-width=".7" opacity=".75"/>
-          <circle cx="315" cy="220" r="2" fill="#E5C585"/>
-          <g transform="translate(315,257)" filter="url(#layla-glow)">
-            <path d="M0 -10L2.2 -2.2L10 0L2.2 2.2L0 10L-2.2 2.2L-10 0L-2.2 -2.2Z" fill="url(#layla-ice)" stroke="rgba(229,197,133,.75)" stroke-width=".5"/>
-            <circle r="1.3" fill="#fff" opacity=".8"/>
-          </g>
+          <circle cx="326" cy="184" r="6" fill="#fff" opacity=".28"/>
         </g>
       </svg>`;
-  }
-
-  function buildTicks(){
-    const host = scene && scene.querySelector('.layla-ticks');
-    if(!host) return;
-    for(let i=0;i<24;i++){
-      const a = i * 15 * Math.PI / 180;
-      const big = i % 6 === 0;
-      const r1 = big ? 190 : 195;
-      const r2 = big ? 205 : 200;
-      const line = document.createElementNS(SVG_NS, 'line');
-      line.setAttribute('x1', (340 + Math.cos(a) * r1).toFixed(1));
-      line.setAttribute('y1', (170 + Math.sin(a) * r1).toFixed(1));
-      line.setAttribute('x2', (340 + Math.cos(a) * r2).toFixed(1));
-      line.setAttribute('y2', (170 + Math.sin(a) * r2).toFixed(1));
-      host.appendChild(line);
-    }
   }
 
   function bindInput(){
@@ -192,6 +187,7 @@
   function onOrientation(e){
     if(e.gamma == null || !isFinite(e.gamma)) return;
     orientationSeen = true;
+    betaVal = Number(e.beta) || 0;
     targetTilt = clamp(e.gamma / 28, -1, 1);
   }
 
@@ -216,7 +212,7 @@
     if(!gemsBox) return;
     gemWidth = gemsBox.clientWidth || (hero ? hero.clientWidth : 0);
     gems = Array.from(gemsBox.children).map((el, i) => ({
-      el, size: GEM_SIZES[i] || 8, x: 0, vx: 0, rot: i * 17, lift: 0
+      el, size: GEM_SIZES[i] || 8, x: 0, vx: 0, rot: i * 17
     }));
     const step = gemWidth / GEM_COUNT;
     gems.forEach((g, i) => {
@@ -226,7 +222,34 @@
   }
 
   function drawGem(g){
-    g.el.style.transform = 'translate3d(' + g.x.toFixed(2) + 'px,' + (-g.lift).toFixed(2) + 'px,0) rotate(' + (g.rot % 360).toFixed(2) + 'deg)';
+    /* Кристаллы всегда лежат на нижней кромке: никакой вертикальной скорости. */
+    g.el.style.transform = 'translate3d(' + g.x.toFixed(2) + 'px,0,0) rotate(' + (g.rot % 360).toFixed(2) + 'deg)';
+  }
+
+  function settleGems(w){
+    /* Несколько проходов: у края ромбики не должны слипаться в одну точку. */
+    for(let pass=0; pass<10; pass++){
+      for(let i=0;i<gems.length;i++){
+        const a = gems[i];
+        for(let j=i+1;j<gems.length;j++){
+          const b = gems[j];
+          const min = (a.size + b.size) * 0.8 + 2;
+          let d = b.x - a.x;
+          if(Math.abs(d) < min){
+            const dir = d >= 0 ? 1 : -1;
+            const push = (min - Math.abs(d)) * 0.5;
+            a.x -= push * dir;
+            b.x += push * dir;
+            const avg = (a.vx + b.vx) / 2;
+            a.vx += (avg - a.vx) * 0.18;
+            b.vx += (avg - b.vx) * 0.18;
+          }
+        }
+      }
+      for(const g of gems){
+        g.x = clamp(g.x, 0, Math.max(0, w - g.size));
+      }
+    }
   }
 
   function tick(ts){
@@ -246,21 +269,23 @@
       p.el.setAttribute('transform', 'rotate(' + (p.angle * 180 / Math.PI).toFixed(2) + ' ' + p.px + ' ' + p.py + ')');
     }
 
-    if(sphereConst && motion) sphereConst.setAttribute('transform', 'rotate(' + ((elapsed * 5) % 360).toFixed(2) + ' 340 170)');
-    if(sphereRing && motion) sphereRing.setAttribute('transform', 'rotate(' + ((-elapsed * 3) % 360).toFixed(2) + ' 340 170)');
+    if(sphereConst && motion) sphereConst.setAttribute('transform', 'rotate(' + ((elapsed * 5) % 360).toFixed(2) + ' 340 208)');
 
     const w = gemWidth || (gemsBox ? gemsBox.clientWidth : 0);
+    /* beta>0 — телефон держат к себе; низ остаётся низом, поэтому гравитация
+       только прижимает ромбики к bottom, а gamma катит их по x. */
+    const grounded = betaVal > 0 ? 1 : 0.85;
     for(const g of gems){
-      g.vx += tilt * 760 * dt * motion;
+      g.vx += tilt * 760 * dt * motion * grounded;
       g.vx = clamp(g.vx * Math.pow(0.18, dt), -950, 950);
       g.x += g.vx * dt;
       const max = Math.max(0, w - g.size);
-      if(g.x < 0){ g.x = 0; g.vx = -g.vx * 0.42; g.lift = Math.min(7, Math.abs(g.vx) * 0.012); }
-      else if(g.x > max){ g.x = max; g.vx = -g.vx * 0.42; g.lift = Math.min(7, Math.abs(g.vx) * 0.012); }
-      g.lift *= Math.pow(0.05, dt);
+      if(g.x < 0){ g.x = 0; g.vx = -g.vx * 0.42; }
+      else if(g.x > max){ g.x = max; g.vx = -g.vx * 0.42; }
       g.rot += g.vx * dt * 1.8;
-      drawGem(g);
     }
+    settleGems(w);
+    for(const g of gems) drawGem(g);
     raf = requestAnimationFrame(tick);
   }
 
@@ -292,9 +317,7 @@
     wrap.innerHTML = svgMarkup();
     hero.appendChild(wrap);
     scene = wrap;
-    buildTicks();
     sphereConst = wrap.querySelector('.layla-constellation');
-    sphereRing = wrap.querySelector('.layla-sphere-ring');
     pends = Array.from(wrap.querySelectorAll('.layla-pend')).map((el, i) => {
       const pt = (el.dataset.pivot || '0 0').split(/\s+/).map(Number);
       return { el, px: pt[0], py: pt[1], angle: 0, vel: 0, k: 2.35 + i * 0.18, d: 0.85 + i * 0.08 };
@@ -337,9 +360,9 @@
     unbindInput();
     if(gemsBox && gemsBox.parentNode) gemsBox.parentNode.removeChild(gemsBox);
     if(scene && scene.parentNode) scene.parentNode.removeChild(scene);
-    hero = null; scene = null; gemsBox = null; sphereConst = null; sphereRing = null;
+    hero = null; scene = null; gemsBox = null; sphereConst = null;
     pends = []; gems = [];
-    tilt = 0; targetTilt = 0; elapsed = 0; gemWidth = 0;
+    tilt = 0; targetTilt = 0; elapsed = 0; gemWidth = 0; betaVal = 0;
   }
 
   function sync(){
