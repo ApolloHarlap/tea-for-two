@@ -231,7 +231,7 @@ function countUp(el, to){
 }
 function scrollDecoHTML(){
   return `<div class="scroll-shell" aria-hidden="true">
-    <span class="scroll-rail scroll-rail-top"><span class="scroll-pendant scroll-pendant-left"></span><span class="scroll-pendant"></span></span>
+    <span class="scroll-rail scroll-rail-top"><span class="scroll-pendant"></span></span>
     <span class="scroll-rail scroll-rail-bottom"></span>
     <span class="scroll-cap scroll-cap-tl"></span>
     <span class="scroll-cap scroll-cap-tr"></span>

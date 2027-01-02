@@ -749,13 +749,6 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   transform-origin:top center;transform:rotate(var(--layla-pendulum-deg,0deg));will-change:transform;
   background:linear-gradient(to bottom,rgba(229,197,133,.9),rgba(212,175,106,.12));
 }
-[data-theme="layla"] .scroll-pendant-left{
-  left:24px;right:auto;height:20px;
-  background:linear-gradient(to bottom,rgba(229,197,133,.86),rgba(212,175,106,.1));
-}
-[data-theme="layla"] .scroll-pendant-left::before{
-  left:-5px;bottom:-8px;width:11px;height:11px;
-}
 [data-theme="layla"] .scroll-pendant::before{
   content:"";position:absolute;left:-5px;bottom:-8px;width:11px;height:11px;
   background:var(--layla-star-facet) center/contain no-repeat;
