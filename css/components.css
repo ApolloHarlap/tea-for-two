@@ -912,3 +912,154 @@ footer button{color:var(--caramel2);font-weight:800;text-decoration:underline do
   .seg button{padding:8px 8px;font-size:12.5px;gap:5px}
   .seg button svg{width:14px;height:14px}
 }
+
+/* ============ LAYLA: ЖИВОЕ ОКНО HERO ============ */
+[data-theme="layla"] .hero{
+  overflow:hidden;
+  background:
+    radial-gradient(120% 135% at 84% 4%,rgba(54,92,178,.58),transparent 58%),
+    radial-gradient(90% 100% at 12% 100%,rgba(142,214,255,.07),transparent 62%),
+    linear-gradient(135deg,#070D1E 0%,#0D1734 52%,#17264F 100%);
+  border:1px solid rgba(212,175,106,.46);
+  box-shadow:0 24px 55px rgba(2,6,18,.5),inset 0 0 0 1px rgba(188,232,255,.06),inset 0 0 70px rgba(142,214,255,.06);
+}
+[data-theme="layla"] .hero::before{
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(7,12,28,.84) 0%,rgba(7,12,28,.5) 43%,rgba(7,12,28,.08) 68%,transparent 82%);
+}
+[data-theme="layla"] .hero::after{display:none}
+[data-theme="layla"] .hero>h1,
+[data-theme="layla"] .hero>p,
+[data-theme="layla"] .hero>.stats{position:relative;z-index:2}
+[data-theme="layla"] .hero h1{color:#F1F6FF;text-shadow:0 4px 28px rgba(2,6,18,.66)}
+[data-theme="layla"] .hero p{color:#C3D4F0;text-shadow:0 2px 14px rgba(2,6,18,.58)}
+[data-theme="layla"] .hero h1 span{
+  background:none!important;background-clip:initial!important;-webkit-background-clip:initial!important;
+  -webkit-text-fill-color:#E5C585!important;color:#E5C585!important;
+  text-shadow:0 0 18px rgba(229,197,133,.42),0 2px 12px rgba(2,6,18,.5);
+}
+
+/* Слои неба, тумана и астролябии */
+[data-theme="layla"] .layla-scene{
+  position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;
+}
+[data-theme="layla"] .layla-sky{
+  position:absolute;inset:0;opacity:.58;
+  background-image:
+    radial-gradient(1.2px 1.2px at 11% 24%,rgba(238,243,255,.8),transparent 100%),
+    radial-gradient(1px 1px at 23% 71%,rgba(188,232,255,.7),transparent 100%),
+    radial-gradient(1.4px 1.4px at 35% 17%,rgba(229,197,133,.7),transparent 100%),
+    radial-gradient(1px 1px at 47% 58%,rgba(238,243,255,.6),transparent 100%),
+    radial-gradient(1.2px 1.2px at 58% 29%,rgba(188,232,255,.7),transparent 100%),
+    radial-gradient(1px 1px at 69% 72%,rgba(229,197,133,.6),transparent 100%),
+    radial-gradient(1.6px 1.6px at 78% 16%,rgba(238,243,255,.75),transparent 100%),
+    radial-gradient(1px 1px at 90% 47%,rgba(188,232,255,.65),transparent 100%),
+    radial-gradient(1.1px 1.1px at 94% 82%,rgba(229,197,133,.55),transparent 100%),
+    radial-gradient(1px 1px at 7% 88%,rgba(238,243,255,.5),transparent 100%);
+}
+[data-theme="layla"] .layla-mist{
+  position:absolute;left:-20%;right:-20%;bottom:-18%;height:62%;
+  overflow:hidden;opacity:.95;filter:blur(18px);
+  background:
+    radial-gradient(58% 78% at 33% 92%,rgba(96,146,210,.36),transparent 70%),
+    radial-gradient(52% 70% at 65% 97%,rgba(188,232,255,.2),transparent 70%),
+    radial-gradient(74% 60% at 50% 100%,rgba(22,38,82,.68),transparent 82%);
+}
+[data-theme="layla"] .layla-mist::after{
+  content:"";position:absolute;left:8%;right:8%;bottom:4%;height:36%;border-radius:50%;
+  background:linear-gradient(90deg,transparent,rgba(188,232,255,.14),transparent);
+  filter:blur(22px);
+}
+[data-theme="layla"] .layla-mist i{
+  position:absolute;border-radius:50%;filter:blur(26px);opacity:.65;
+  background:rgba(142,214,255,.2);
+}
+[data-theme="layla"] .layla-mist i:nth-child(1){width:52%;height:58%;left:-4%;bottom:-24%;background:rgba(188,232,255,.2)}
+[data-theme="layla"] .layla-mist i:nth-child(2){width:46%;height:50%;left:36%;bottom:-20%;background:rgba(188,232,255,.17)}
+[data-theme="layla"] .layla-mist i:nth-child(3){width:39%;height:46%;right:-2%;bottom:-16%;background:rgba(212,175,106,.08)}
+[data-theme="layla"] .layla-astrolabe{
+  position:absolute;top:-8%;right:-5%;width:60%;height:118%;
+  overflow:visible;opacity:.95;
+  filter:drop-shadow(0 0 18px rgba(142,214,255,.12));
+}
+[data-theme="layla"] .layla-ticks line{stroke-linecap:round}
+
+/* Кристаллы, перекатывающиеся по нижней кромке */
+[data-theme="layla"] .layla-gems{
+  position:absolute;left:0;right:0;bottom:0;height:66px;z-index:1;
+  overflow:hidden;pointer-events:none;
+}
+[data-theme="layla"] .layla-gem{
+  position:absolute;left:0;bottom:0;width:var(--gs,8px);height:var(--gs,8px);
+  background:linear-gradient(135deg,rgba(234,249,255,.95),rgba(142,214,255,.28));
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+  opacity:.78;filter:drop-shadow(0 0 6px rgba(142,214,255,.7));
+  will-change:transform;
+}
+
+/* Лёгкое стекло статистики: сквозь него видно туман и кристаллы */
+[data-theme="layla"] .hero .stat-chip{
+  background:rgba(7,14,32,.22);
+  border:1px solid rgba(212,175,106,.5);
+  border-radius:16px;
+  -webkit-backdrop-filter:blur(7px) saturate(1.2);
+  backdrop-filter:blur(7px) saturate(1.2);
+  box-shadow:inset 0 1px 0 rgba(188,232,255,.14),0 6px 18px rgba(2,6,18,.18);
+}
+[data-theme="layla"] .hero .stat-chip b{color:#E5C585;text-shadow:0 0 14px rgba(229,197,133,.28)}
+[data-theme="layla"] .hero .stat-chip span{color:#B3C0E0}
+
+/* Кнопки и фильтры: золотая нить, сапфировое стекло, звезда на кромке */
+[data-theme="layla"] .toolbar .search-wrap,
+[data-theme="layla"] .toolbar .select,
+[data-theme="layla"] .toolbar .btn-primary,
+[data-theme="layla"] .feed-chips .chip,
+[data-theme="layla"] #gc-row>*{
+  position:relative;
+  background-color:rgba(13,25,56,.5)!important;
+  border:1px solid rgba(212,175,106,.55)!important;
+  box-shadow:inset 0 1px 0 rgba(188,232,255,.12),0 6px 18px rgba(2,6,18,.2);
+  -webkit-backdrop-filter:blur(8px) saturate(1.15);
+  backdrop-filter:blur(8px) saturate(1.15);
+}
+[data-theme="layla"] .toolbar .btn-primary{
+  background:rgba(13,25,56,.55)!important;
+  color:#F4F7FF;
+}
+[data-theme="layla"] .toolbar .search-wrap .input{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+}
+[data-theme="layla"] .feed-chips{padding-top:8px}
+[data-theme="layla"] .feed-chips .chip{border-radius:999px!important;padding-top:7px}
+[data-theme="layla"] #gc-row{padding-top:10px!important}
+[data-theme="layla"] #gc-row>*{border-radius:16px!important;overflow:visible!important}
+[data-theme="layla"] .toolbar .search-wrap::before,
+[data-theme="layla"] .toolbar .btn-primary::before,
+[data-theme="layla"] .feed-chips .chip::before,
+[data-theme="layla"] #gc-row>*::before{
+  content:"✦";
+  position:absolute;top:-6px;left:50%;transform:translateX(-50%);
+  font-size:11px;line-height:1;letter-spacing:0;color:#E5C585;
+  text-shadow:0 0 7px rgba(142,214,255,.85),0 0 14px rgba(229,197,133,.45);
+  pointer-events:none;z-index:3;
+}
+[data-theme="layla"] .toolbar .select{
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z' fill='%23E5C585'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23D4AF6A' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-position:center top 4px,right 12px center!important;
+  background-size:11px 11px,14px 14px!important;
+  background-repeat:no-repeat!important;
+  padding-top:14px!important;
+}
+[data-theme="layla"] .toolbar .btn-primary::before,
+[data-theme="layla"] .search-wrap::before{z-index:4}
+
+@media (max-width:760px){
+  [data-theme="layla"] .hero{padding:20px 18px 18px}
+  [data-theme="layla"] .hero h1{font-size:23px;gap:10px}
+  [data-theme="layla"] .hero p{font-size:14px;max-width:74%;margin-top:6px}
+  [data-theme="layla"] .layla-astrolabe{width:78%;right:-8%;top:-12%;height:128%;opacity:.86}
+  [data-theme="layla"] .layla-gems{height:58px}
+  [data-theme="layla"] .hero .stat-chip{background:rgba(7,14,32,.28)}
+}
